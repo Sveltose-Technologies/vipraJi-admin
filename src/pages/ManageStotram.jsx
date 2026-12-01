@@ -18,7 +18,9 @@ import {
   MdAudiotrack,
   MdVisibility,
   MdViewList,
-  MdViewModule
+  MdViewModule,
+  MdAccountTree,
+  MdFolderOpen,
 } from 'react-icons/md';
 import AudioPlayerUI from '../components/AudioPlayerUI';
 import { useConfirmModal } from '../contexts/ConfirmModalContext';
@@ -27,7 +29,7 @@ import {
   getAllStotramSubCategories,
   createStotramSubCategory,
   updateStotramSubCategory,
-  deleteStotramSubCategory
+  deleteStotramSubCategory,
 } from '../api/stotramSubCategory';
 
 const unwrapData = (res, key) => {
@@ -45,8 +47,34 @@ const idOf = (item) => {
   return item._id || item.id || '';
 };
 
+// Helper: Flatten a nested hierarchy tree into an ordered list with computed paths and levels
+const flattenStotraTree = (nodes, parentPath = []) => {
+  let result = [];
+  if (!Array.isArray(nodes)) return result;
+  for (const node of nodes) {
+    const currentPath = [...parentPath, node.subCategoryName || node.title || 'Untitled'];
+    const level = node.level || currentPath.length;
+    const hasChildren = Array.isArray(node.children) && node.children.length > 0;
+    const isLeaf = !hasChildren;
+    const childrenCount = hasChildren ? node.children.length : 0;
+    result.push({
+      ...node,
+      level,
+      isLeaf,
+      childrenCount,
+      path: currentPath,
+      pathString: currentPath.join(' › '),
+    });
+    if (hasChildren) {
+      result = result.concat(flattenStotraTree(node.children, currentPath));
+    }
+  }
+  return result;
+};
+
 const emptyStotraForm = {
   categoryId: '',
+  parentSubCategoryId: '',
   title: '',
   textEditor: '',
   audioFile: '',
@@ -75,7 +103,7 @@ const ManageStotram = () => {
   const {
     data: rawCategories,
     isLoading: isCatLoading,
-    refetch: refetchCategories
+    refetch: refetchCategories,
   } = useQuery({
     queryKey: ['stotramCategories'],
     queryFn: getAllStotramCategories,
@@ -84,14 +112,19 @@ const ManageStotram = () => {
   const {
     data: rawStotras,
     isLoading: isStotrasLoading,
-    refetch: refetchStotras
+    refetch: refetchStotras,
   } = useQuery({
     queryKey: ['stotramSubCategories'],
-    queryFn: getAllStotramSubCategories,
+    queryFn: () => getAllStotramSubCategories({ tree: true }),
   });
 
   const categories = useMemo(() => unwrapData(rawCategories, 'categories'), [rawCategories]);
-  const stotras = useMemo(() => unwrapData(rawStotras, 'subCategories'), [rawStotras]);
+  const rawTreeList = useMemo(() => unwrapData(rawStotras, 'subCategories'), [rawStotras]);
+
+  // Flattened stotrams including all roots and nested children
+  const stotras = useMemo(() => {
+    return flattenStotraTree(rawTreeList);
+  }, [rawTreeList]);
 
   // Filtered Stotras
   const filteredStotras = useMemo(() => {
@@ -117,14 +150,27 @@ const ManageStotram = () => {
         const q = searchQuery.toLowerCase().trim();
         const title = (stotra.title || stotra.subCategoryName || '').toLowerCase();
         const text = (stotra.textEditor || '').toLowerCase();
+        const path = (stotra.pathString || '').toLowerCase();
         const matchesCategory = catName.toLowerCase().includes(q);
 
-        return title.includes(q) || text.includes(q) || matchesCategory;
+        return title.includes(q) || text.includes(q) || path.includes(q) || matchesCategory;
       }
 
       return true;
     });
   }, [stotras, selectedCategory, favoriteOnly, searchQuery]);
+
+  // Hierarchy candidates for the Parent Selector dropdown inside modal
+  const parentCandidates = useMemo(() => {
+    if (!stotraForm.categoryId) return [];
+    const subsInCat = stotras.filter(
+      (s) => String(idOf(s.categoryId)) === String(stotraForm.categoryId)
+    );
+    if (editingStotraId) {
+      return subsInCat.filter((s) => String(idOf(s)) !== String(editingStotraId) && (s.level || 1) < 4);
+    }
+    return subsInCat.filter((s) => (s.level || 1) < 4);
+  }, [stotras, stotraForm.categoryId, editingStotraId]);
 
   // Statistics
   const stats = useMemo(() => {
@@ -146,7 +192,7 @@ const ManageStotram = () => {
     },
     onError: (err) => {
       toast.error(err?.response?.data?.message || err?.message || 'Failed to create stotram');
-    }
+    },
   });
 
   const updateMutation = useMutation({
@@ -161,7 +207,7 @@ const ManageStotram = () => {
     },
     onError: (err) => {
       toast.error(err?.response?.data?.message || err?.message || 'Failed to update stotram');
-    }
+    },
   });
 
   const deleteMutation = useMutation({
@@ -175,7 +221,7 @@ const ManageStotram = () => {
     },
     onError: (err) => {
       toast.error(err?.response?.data?.message || err?.message || 'Failed to delete stotram');
-    }
+    },
   });
 
   // Modal Handlers
@@ -184,6 +230,7 @@ const ManageStotram = () => {
     setStotraForm({
       ...emptyStotraForm,
       categoryId: categories.length > 0 ? idOf(categories[0]) : '',
+      parentSubCategoryId: '',
     });
     setIsEditModalOpen(true);
   };
@@ -191,10 +238,13 @@ const ManageStotram = () => {
   const openEditModal = (stotra) => {
     const rawCat = stotra.categoryId;
     const catId = typeof rawCat === 'object' && rawCat ? idOf(rawCat) : (rawCat || '');
+    const rawParent = stotra.parentSubCategoryId;
+    const parentId = typeof rawParent === 'object' && rawParent ? idOf(rawParent) : (rawParent || stotra.parentId || '');
 
     setEditingStotraId(idOf(stotra));
     setStotraForm({
       categoryId: catId,
+      parentSubCategoryId: parentId,
       title: stotra.title || stotra.subCategoryName || '',
       textEditor: stotra.textEditor || '',
       audioFile: stotra.audioFile || '',
@@ -228,12 +278,17 @@ const ManageStotram = () => {
 
     const payload = {
       categoryId: stotraForm.categoryId.trim(),
+      subCategoryName: stotraForm.title.trim(),
       title: stotraForm.title.trim(),
       textEditor: stotraForm.textEditor.trim(),
       audioFile: (stotraForm.audioFile || '').trim(),
       pdf: (stotraForm.pdf || '').trim(),
       isFavorite: Boolean(stotraForm.isFavorite),
     };
+
+    if (stotraForm.parentSubCategoryId) {
+      payload.parentSubCategoryId = stotraForm.parentSubCategoryId;
+    }
 
     if (editingStotraId) {
       updateMutation.mutate({ id: editingStotraId, data: payload });
@@ -244,7 +299,7 @@ const ManageStotram = () => {
 
   const handleDeleteStotra = (stotra) => {
     const id = idOf(stotra);
-    showConfirm(`Are you sure you want to delete "${stotra.title || 'this stotram'}"?`, () => {
+    showConfirm(`Are you sure you want to delete "${stotra.title || stotra.subCategoryName || 'this stotram'}"?`, () => {
       deleteMutation.mutate(id);
     });
   };
@@ -257,12 +312,16 @@ const ManageStotram = () => {
 
     const payload = {
       categoryId: catId,
+      subCategoryName: stotra.title || stotra.subCategoryName || '',
       title: stotra.title || stotra.subCategoryName || '',
       textEditor: stotra.textEditor || '',
       audioFile: stotra.audioFile || '',
       pdf: stotra.pdf || '',
       isFavorite: !stotra.isFavorite,
     };
+    if (stotra.parentSubCategoryId) {
+      payload.parentSubCategoryId = idOf(stotra.parentSubCategoryId);
+    }
     updateMutation.mutate({ id, data: payload });
   };
 
@@ -320,8 +379,17 @@ const ManageStotram = () => {
             onClick={() => navigate('/manage-stotram-categories')}
             style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.42rem 0.8rem' }}
           >
-            <MdLibraryBooks size={16} />
+            <MdFolderOpen size={16} />
             Categories
+          </button>
+
+          <button
+            className="btn btn-outline"
+            onClick={() => navigate('/manage-stotram-subcategories')}
+            style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.42rem 0.8rem' }}
+          >
+            <MdAccountTree size={16} />
+            Sub Categories
           </button>
 
           <button
@@ -361,88 +429,86 @@ const ManageStotram = () => {
           </div>
 
           <div className="compact-stat-pill">
-            <MdPictureAsPdf size={14} color="#2563EB" />
-            <span className="compact-stat-pill-label">PDFs</span>
-            <strong className="compact-stat-pill-val" style={{ color: '#1D4ED8' }}>{stats.hasPdf}</strong>
+            <MdPictureAsPdf size={14} color="#DC2626" />
+            <span className="compact-stat-pill-label">PDF</span>
+            <strong className="compact-stat-pill-val" style={{ color: '#B91C1C' }}>{stats.hasPdf}</strong>
           </div>
         </div>
 
-        <div className="compact-filter-toolbar">
-          <div className="compact-search-wrap">
+        <div className="compact-controls-right">
+          <div className="compact-search-box">
             <MdSearch size={16} className="compact-search-icon" />
             <input
               type="text"
-              placeholder="Search stotram, category, or lyrics..."
+              placeholder="Search Stotram by title, path, shlokas..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="compact-search-input"
             />
             {searchQuery && (
-              <button onClick={() => setSearchQuery('')} className="compact-search-clear" title="Clear search">
+              <button
+                type="button"
+                className="compact-search-clear"
+                onClick={() => setSearchQuery('')}
+              >
                 <MdClose size={14} />
               </button>
             )}
           </div>
 
           <select
+            className="compact-select"
             value={selectedCategory}
             onChange={(e) => setSelectedCategory(e.target.value)}
-            className="compact-filter-select"
-            aria-label="Filter by category"
           >
-            <option value="all">All Categories ({stotras.length})</option>
-            {categories.map((cat) => {
-              const catId = idOf(cat);
-              const count = stotras.filter((s) => {
-                const sc = s.categoryId;
-                const scId = typeof sc === 'object' && sc ? idOf(sc) : sc;
-                return scId === catId;
-              }).length;
-              return (
-                <option key={catId} value={catId}>
-                  {cat.categoryName} ({count})
-                </option>
-              );
-            })}
+            <option value="all">All Categories</option>
+            {categories.map((cat) => (
+              <option key={idOf(cat)} value={idOf(cat)}>
+                {cat.categoryName}
+              </option>
+            ))}
           </select>
         </div>
       </div>
 
-      {/* LIST OR GRID OF STOTRAMS */}
+      {/* CONTENT LISTING: TABLE OR GRID */}
       {isStotrasLoading || isCatLoading ? (
-        <div className="glass-panel" style={{ textAlign: 'center', padding: '2rem' }}>
-          <div className="spinner" style={{ width: '30px', height: '30px', margin: '0 auto', borderTopColor: 'var(--primary-color)' }}></div>
-          <p style={{ marginTop: '0.6rem', color: 'var(--text-secondary)', fontSize: '0.84rem' }}>Loading stotram library...</p>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '220px', color: 'var(--text-secondary)' }}>
+          <div className="spinner" style={{ borderColor: 'var(--primary-color)', borderTopColor: 'transparent', width: '32px', height: '32px', borderWidth: '3px', marginBottom: '0.65rem' }} />
+          <p style={{ fontWeight: 500, fontSize: '0.85rem' }}>Loading Stotram Library...</p>
         </div>
       ) : filteredStotras.length === 0 ? (
-        <div className="glass-panel" style={{ padding: '2rem', textAlign: 'center' }}>
-          <MdMusicNote size={44} style={{ color: 'var(--border-color)', marginBottom: '0.65rem' }} />
-          <h3 style={{ margin: '0 0 0.35rem 0', color: 'var(--text-primary)', fontSize: '1rem' }}>No Stotrams Found</h3>
-          <p style={{ color: 'var(--text-secondary)', maxWidth: '400px', margin: '0 auto 1rem auto', fontSize: '0.84rem' }}>
+        <div className="glass-panel" style={{ padding: '2.5rem 1.25rem', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ width: '56px', height: '56px', borderRadius: '50%', backgroundColor: 'rgba(var(--primary-rgb), 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '0.9rem' }}>
+            <MdLibraryBooks size={28} color="var(--primary-color)" />
+          </div>
+          <h2 style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.35rem', fontSize: '1.05rem' }}>No Stotras Found</h2>
+          <p style={{ color: 'var(--text-secondary)', marginBottom: '1.15rem', maxWidth: '380px', fontSize: '0.84rem' }}>
             {searchQuery || selectedCategory !== 'all' || favoriteOnly
-              ? 'No stotram matched your current filter criteria. Try resetting the filters.'
-              : 'Your stotram library is empty. Click below to add your first stotram.'}
+              ? 'No Stotram matches your selected filters or search query.'
+              : 'Your Stotram library is empty. Click below to add your first Stotram.'}
           </p>
           <button className="btn btn-primary" onClick={openCreateModal}>
-            <MdAdd size={17} /> Upload Stotra
+            <MdAdd size={17} /> Upload New Stotra
           </button>
         </div>
       ) : viewMode === 'table' ? (
         <div className="clean-table-wrap">
           <div className="clean-table-header">
             <span className="clean-table-count">
-              Showing <strong>{filteredStotras.length}</strong> of <strong>{stotras.length}</strong> stotrams
+              Showing <strong>{filteredStotras.length}</strong> of <strong>{stotras.length}</strong> stotras
             </span>
           </div>
+
           <table className="clean-table">
             <thead>
               <tr>
-                <th style={{ width: '48px' }}>#</th>
-                <th>Title & Recitation Preview</th>
+                <th style={{ width: '40px' }}>#</th>
+                <th>Title & Path</th>
                 <th>Category</th>
-                <th>Media</th>
-                <th>Status</th>
-                <th style={{ textAlign: 'right' }}>Actions</th>
+                <th>Attachments</th>
+                <th style={{ width: '90px' }}>Favorite</th>
+                <th style={{ textAlign: 'right', width: '130px' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -456,11 +522,34 @@ const ManageStotram = () => {
                   <tr key={stotraId} style={{ cursor: 'pointer' }} onClick={() => setSelectedStotraForPreview(stotra)}>
                     <td style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>{idx + 1}</td>
                     <td>
-                      <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
-                        {stotra.title || stotra.subCategoryName || 'Untitled Stotram'}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                        <strong style={{ color: 'var(--text-primary)' }}>
+                          {stotra.title || stotra.subCategoryName || 'Untitled Stotram'}
+                        </strong>
+                        {stotra.isFavorite && <MdStar color="#EAB308" size={14} title="Favorite" />}
+                        {stotra.level && stotra.level > 1 && (
+                          <span
+                            style={{
+                              fontSize: '0.65rem',
+                              padding: '0.08rem 0.35rem',
+                              borderRadius: '4px',
+                              backgroundColor: '#EEF2FF',
+                              color: '#4338CA',
+                              border: '1px solid #C7D2FE',
+                              fontWeight: 700,
+                            }}
+                          >
+                            Level {stotra.level}
+                          </span>
+                        )}
                       </div>
+                      {stotra.pathString && stotra.pathString !== (stotra.title || stotra.subCategoryName) && (
+                        <div style={{ fontSize: '0.72rem', color: '#64748B', marginTop: '2px', fontFamily: 'monospace' }}>
+                          Path: {stotra.pathString}
+                        </div>
+                      )}
                       {plainText && (
-                        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', maxWidth: '340px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: '2px' }}>
+                        <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', maxWidth: '340px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: '2px' }}>
                           {plainText}
                         </div>
                       )}
@@ -552,149 +641,73 @@ const ManageStotram = () => {
             return (
               <div
                 key={stotraId}
-                className="stotram-list-item glass-panel"
-                style={{
-                  padding: '0.85rem 0.95rem',
-                  borderRadius: '8px',
-                  border: '1px solid var(--border-color)',
-                  background: '#FFFFFF',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  cursor: 'pointer',
-                  transition: 'transform 0.2s, box-shadow 0.2s',
-                }}
+                className="clean-card"
+                style={{ padding: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.45rem', cursor: 'pointer' }}
                 onClick={() => setSelectedStotraForPreview(stotra)}
               >
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                     <span
                       style={{
-                        fontSize: '0.7rem',
-                        fontWeight: '600',
-                        padding: '0.15rem 0.45rem',
+                        fontSize: '0.68rem',
+                        fontWeight: 600,
+                        padding: '0.12rem 0.4rem',
                         borderRadius: '4px',
                         background: 'rgba(130, 0, 30, 0.08)',
                         color: 'var(--primary-color)',
-                        border: '1px solid rgba(130, 0, 30, 0.15)',
+                        alignSelf: 'flex-start',
                       }}
                     >
                       {catName || 'Devotional'}
                     </span>
-
-                    <button
-                      type="button"
-                      onClick={(e) => toggleFavorite(stotra, e)}
-                      title={stotra.isFavorite ? 'Remove from favorites' : 'Mark as favorite'}
-                      style={{
-                        background: 'none',
-                        border: 'none',
-                        cursor: 'pointer',
-                        padding: '0.15rem',
-                        color: stotra.isFavorite ? '#EAB308' : '#9CA3AF',
-                      }}
-                    >
-                      {stotra.isFavorite ? <MdStar size={19} /> : <MdStarBorder size={19} />}
-                    </button>
-                  </div>
-
-                  <h3 style={{ margin: '0 0 0.35rem 0', fontSize: '0.96rem', color: 'var(--text-primary)', fontWeight: '700' }}>
-                    {stotra.title || stotra.subCategoryName || 'Untitled Stotram'}
-                  </h3>
-
-                  <div
-                    style={{
-                      fontSize: '0.8rem',
-                      color: 'var(--text-secondary)',
-                      lineHeight: '1.42',
-                      maxHeight: '3.4rem',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      display: '-webkit-box',
-                      WebkitLineClamp: 3,
-                      WebkitBoxOrient: 'vertical',
-                      marginBottom: '0.65rem',
-                      fontStyle: 'italic',
-                    }}
-                    dangerouslySetInnerHTML={{
-                      __html: stotra.textEditor ? stotra.textEditor.replace(/<[^>]+>/g, ' ').slice(0, 150) + '...' : 'No content available.',
-                    }}
-                  />
-
-                  <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '0.6rem', flexWrap: 'wrap' }}>
-                    {stotra.audioFile ? (
-                      <span
-                        style={{
-                          fontSize: '0.68rem',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.2rem',
-                          padding: '0.15rem 0.45rem',
-                          borderRadius: '4px',
-                          background: 'rgba(23, 74, 13, 0.08)',
-                          color: 'var(--success-color)',
-                          fontWeight: '600',
-                        }}
-                      >
-                        <MdAudiotrack size={12} /> Audio Available
-                      </span>
-                    ) : (
-                      <span style={{ fontSize: '0.68rem', color: '#9CA3AF', padding: '0.15rem 0.4rem' }}>No Audio</span>
-                    )}
-
-                    {stotra.pdf && (
-                      <span
-                        style={{
-                          fontSize: '0.68rem',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.2rem',
-                          padding: '0.15rem 0.45rem',
-                          borderRadius: '4px',
-                          background: 'rgba(59, 130, 246, 0.08)',
-                          color: '#2563EB',
-                          fontWeight: '600',
-                        }}
-                      >
-                        <MdPictureAsPdf size={12} /> PDF Document
+                    {stotra.level && stotra.level > 1 && (
+                      <span style={{ fontSize: '0.64rem', color: '#4338CA', fontWeight: 600 }}>
+                        Level {stotra.level}
                       </span>
                     )}
                   </div>
+                  <button
+                    type="button"
+                    onClick={(e) => toggleFavorite(stotra, e)}
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '2px' }}
+                    title={stotra.isFavorite ? 'Unfavorite' : 'Favorite'}
+                  >
+                    {stotra.isFavorite ? <MdStar size={18} color="#EAB308" /> : <MdStarBorder size={18} color="#9CA3AF" />}
+                  </button>
                 </div>
 
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    borderTop: '1px solid var(--border-color)',
-                    paddingTop: '0.55rem',
-                    marginTop: '0.25rem',
-                  }}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <button
-                    className="btn btn-outline"
-                    style={{ padding: '0.28rem 0.6rem', fontSize: '0.72rem' }}
-                    onClick={() => setSelectedStotraForPreview(stotra)}
-                  >
-                    <MdVisibility size={13} /> Preview
-                  </button>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                    {stotra.title || stotra.subCategoryName || 'Untitled Stotram'}
+                  </h3>
+                  {stotra.pathString && stotra.pathString !== (stotra.title || stotra.subCategoryName) && (
+                    <div style={{ fontSize: '0.68rem', color: '#64748B', marginTop: '2px' }}>
+                      {stotra.pathString}
+                    </div>
+                  )}
+                </div>
 
+                <div style={{ display: 'flex', gap: '0.35rem', marginTop: 'auto', paddingTop: '0.35rem', borderTop: '1px solid var(--border-color)', justifyContent: 'space-between', alignItems: 'center' }}>
                   <div style={{ display: 'flex', gap: '0.3rem' }}>
+                    {stotra.audioFile && <MdAudiotrack size={14} color="#059669" title="Audio Attached" />}
+                    {stotra.pdf && <MdPictureAsPdf size={14} color="#DC2626" title="PDF Document" />}
+                  </div>
+                  <div style={{ display: 'inline-flex', gap: '0.25rem' }} onClick={(e) => e.stopPropagation()}>
                     <button
+                      type="button"
                       className="btn-icon-sm edit"
-                      title="Edit Stotra"
                       onClick={() => openEditModal(stotra)}
+                      title="Edit"
                     >
-                      <MdEdit size={15} />
+                      <MdEdit size={14} />
                     </button>
                     <button
+                      type="button"
                       className="btn-icon-sm delete"
-                      title="Delete Stotra"
                       onClick={() => handleDeleteStotra(stotra)}
+                      title="Delete"
                     >
-                      <MdDeleteOutline size={15} />
+                      <MdDeleteOutline size={14} />
                     </button>
                   </div>
                 </div>
@@ -733,6 +746,11 @@ const ManageStotram = () => {
                 <h2 className="modal-title" style={{ marginTop: '0.25rem', color: 'var(--primary-color)', fontSize: '1.05rem' }}>
                   {selectedStotraForPreview.title || selectedStotraForPreview.subCategoryName}
                 </h2>
+                {selectedStotraForPreview.pathString && (
+                  <div style={{ fontSize: '0.74rem', color: '#64748B', marginTop: '2px' }}>
+                    Hierarchy: {selectedStotraForPreview.pathString}
+                  </div>
+                )}
               </div>
               <button className="modal-close-btn" onClick={() => setSelectedStotraForPreview(null)}>
                 <MdClose size={20} />
@@ -841,7 +859,13 @@ const ManageStotram = () => {
                   id="stotra-cat"
                   className="input-field"
                   value={stotraForm.categoryId}
-                  onChange={(e) => setStotraForm({ ...stotraForm, categoryId: e.target.value })}
+                  onChange={(e) =>
+                    setStotraForm({
+                      ...stotraForm,
+                      categoryId: e.target.value,
+                      parentSubCategoryId: '', // reset parent when category changes
+                    })
+                  }
                   required
                 >
                   <option value="" disabled>
@@ -852,6 +876,35 @@ const ManageStotram = () => {
                       {c.categoryName}
                     </option>
                   ))}
+                </select>
+              </div>
+
+              {/* Parent SubCategory (Optional Nesting) */}
+              <div className="input-group">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.2rem' }}>
+                  <label className="input-label" htmlFor="stotra-parent" style={{ marginBottom: 0 }}>
+                    Parent SubCategory (Nesting)
+                  </label>
+                  <span style={{ fontSize: '0.7rem', color: '#64748B' }}>
+                    Leave as None for Root Level 1
+                  </span>
+                </div>
+                <select
+                  id="stotra-parent"
+                  className="input-field"
+                  value={stotraForm.parentSubCategoryId}
+                  onChange={(e) => setStotraForm({ ...stotraForm, parentSubCategoryId: e.target.value })}
+                  disabled={!stotraForm.categoryId}
+                >
+                  <option value="">— None (Level 1 Root Stotra) —</option>
+                  {parentCandidates.map((p) => {
+                    const indent = '— '.repeat(Math.max(0, (p.level || 1) - 1));
+                    return (
+                      <option key={idOf(p)} value={idOf(p)}>
+                        {indent}{p.subCategoryName || p.title} (Level {p.level})
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
 

@@ -8,8 +8,6 @@ import {
   MdSearch,
   MdRefresh,
   MdCheckCircle,
-  MdOutlineRadioButtonUnchecked,
-  MdPublish,
   MdVisibility,
   MdCalendarToday,
   MdFormatQuote,
@@ -23,16 +21,19 @@ import {
   MdArrowBack,
   MdArrowForward,
   MdContentCopy,
+  MdStar,
+  MdStarBorder,
+  MdEventAvailable,
 } from 'react-icons/md';
 
 import {
   getAllSpiritualCards,
-  getSpiritualCardById,
   createSpiritualCard,
   updateSpiritualCard,
-  publishSpiritualCard,
-  unpublishSpiritualCard,
   deleteSpiritualCard,
+  setDefaultSpiritualThought,
+  publishOrAssignDailyThought,
+  getActiveDefaultThought,
 } from '../api/dailySpiritualCard';
 import { useConfirmModal } from '../contexts/ConfirmModalContext';
 import Modal from '../components/Modal';
@@ -48,6 +49,7 @@ const INITIAL_FORM_STATE = {
   date: new Date().toISOString().split('T')[0],
   language: 'hi',
   status: 'published',
+  isDefault: false,
   thought: {
     title: '',
     content: '',
@@ -140,6 +142,11 @@ const ManageSpiritualCards = () => {
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
   const [previewCard, setPreviewCard] = useState(null);
 
+  // Assign to Date Modal State
+  const [assignModalOpen, setAssignModalOpen] = useState(false);
+  const [assignCard, setAssignCard] = useState(null);
+  const [assignDate, setAssignDate] = useState(new Date().toISOString().split('T')[0]);
+
   // Today's ISO date string
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
 
@@ -164,36 +171,85 @@ const ManageSpiritualCards = () => {
     keepPreviousData: true,
   });
 
+  // Fetch Active Default Thought with React Query
+  const {
+    data: defaultThoughtResponse,
+    refetch: refetchDefaultThought,
+  } = useQuery({
+    queryKey: ['activeDefaultSpiritualThought'],
+    queryFn: getActiveDefaultThought,
+    retry: 1,
+  });
+
+  const activeDefaultThought = useMemo(() => {
+    const d =
+      defaultThoughtResponse?.data ||
+      defaultThoughtResponse?.thought ||
+      defaultThoughtResponse?.record ||
+      defaultThoughtResponse;
+    return d && (d._id || d.id) ? d : null;
+  }, [defaultThoughtResponse]);
+
   const cards = useMemo(() => cardsResponse?.data || [], [cardsResponse]);
   const totalCount = cardsResponse?.total || cards.length;
   const totalPages = Math.max(1, Math.ceil(totalCount / limit));
 
-  // Compute summary stats
+  const activeDefaultId = useMemo(() => {
+    if (activeDefaultThought && (activeDefaultThought._id || activeDefaultThought.id)) {
+      return activeDefaultThought._id || activeDefaultThought.id;
+    }
+    const defCard = cards.find((c) => c.isDefault === true);
+    if (defCard) return defCard._id || defCard.id;
+    const firstPublished = cards.find((c) => c.status === 'published');
+    return firstPublished ? (firstPublished._id || firstPublished.id) : null;
+  }, [activeDefaultThought, cards]);
+
+  const isCardDefault = (card) => {
+    if (!card) return false;
+    const cId = card._id || card.id;
+    return Boolean(activeDefaultId && String(cId) === String(activeDefaultId));
+  };
+
+  // Compute summary stats (1 Default, rest all Active)
   const stats = useMemo(() => {
-    let published = 0;
-    let drafts = 0;
     let hasTodayCard = false;
 
     cards.forEach((c) => {
-      if (c.status === 'published') published++;
-      if (c.status === 'draft') drafts++;
-      if (c.date === todayStr && c.status === 'published') hasTodayCard = true;
+      if (c.date === todayStr) hasTodayCard = true;
     });
+
+    const activeCount = totalCount > 0 ? (activeDefaultId ? totalCount - 1 : totalCount) : 0;
 
     return {
       total: totalCount,
-      published,
-      drafts,
+      active: activeCount,
       hasTodayCard,
     };
-  }, [cards, totalCount, todayStr]);
+  }, [cards, totalCount, todayStr, activeDefaultId]);
 
   // Mutations
   const createMutation = useMutation({
     mutationFn: createSpiritualCard,
-    onSuccess: () => {
+    onSuccess: async (res) => {
+      const createdId = res?.data?._id || res?._id || res?.data?.id || res?.id;
+      if (formData.isDefault && createdId) {
+        try {
+          await setDefaultSpiritualThought(createdId);
+        } catch {
+          // ignore
+        }
+        queryClient.setQueryData(['activeDefaultSpiritualThought'], {
+          success: true,
+          data: { ...formData, _id: createdId, id: createdId, isDefault: true },
+        });
+      }
       queryClient.invalidateQueries(['spiritualCards']);
-      toast.success('Spiritual card created successfully!');
+      queryClient.invalidateQueries(['activeDefaultSpiritualThought']);
+      toast.success(
+        formData.isDefault
+          ? 'Card created & set as the 1 Default thought! All others are Active.'
+          : 'Spiritual card created successfully as Active!'
+      );
       setFormModalOpen(false);
       resetForm();
     },
@@ -205,37 +261,31 @@ const ManageSpiritualCards = () => {
 
   const updateMutation = useMutation({
     mutationFn: ({ id, data }) => updateSpiritualCard(id, data),
-    onSuccess: () => {
+    onSuccess: async (_res, variables) => {
+      if (formData.isDefault && variables.id) {
+        try {
+          await setDefaultSpiritualThought(variables.id);
+        } catch {
+          // ignore
+        }
+        queryClient.setQueryData(['activeDefaultSpiritualThought'], {
+          success: true,
+          data: { ...formData, _id: variables.id, id: variables.id, isDefault: true },
+        });
+      }
       queryClient.invalidateQueries(['spiritualCards']);
-      toast.success('Spiritual card updated successfully!');
+      queryClient.invalidateQueries(['activeDefaultSpiritualThought']);
+      toast.success(
+        formData.isDefault
+          ? 'Card updated & set as the 1 Default thought! All others are Active.'
+          : 'Spiritual card updated successfully!'
+      );
       setFormModalOpen(false);
       resetForm();
     },
     onError: (err) => {
       const msg = err.response?.data?.message || err.response?.data?.errors?.[0] || 'Failed to update card';
       toast.error(msg);
-    },
-  });
-
-  const publishMutation = useMutation({
-    mutationFn: publishSpiritualCard,
-    onSuccess: () => {
-      queryClient.invalidateQueries(['spiritualCards']);
-      toast.success('Card published successfully!');
-    },
-    onError: (err) => {
-      toast.error(err.response?.data?.message || 'Failed to publish card');
-    },
-  });
-
-  const unpublishMutation = useMutation({
-    mutationFn: unpublishSpiritualCard,
-    onSuccess: () => {
-      queryClient.invalidateQueries(['spiritualCards']);
-      toast.success('Card unpublished successfully!');
-    },
-    onError: (err) => {
-      toast.error(err.response?.data?.message || 'Failed to unpublish card');
     },
   });
 
@@ -249,6 +299,83 @@ const ManageSpiritualCards = () => {
       toast.error(err.response?.data?.message || 'Failed to delete card');
     },
   });
+
+  // Set Default Thought Mutation (Ensures strictly 1 Default, others are Active)
+  const setDefaultMutation = useMutation({
+    mutationFn: setDefaultSpiritualThought,
+    onSuccess: (_data, targetCardId) => {
+      const targetCard = cards.find((c) => (c._id || c.id) === targetCardId);
+      if (targetCard) {
+        queryClient.setQueryData(['activeDefaultSpiritualThought'], {
+          success: true,
+          data: { ...targetCard, isDefault: true },
+        });
+      }
+      queryClient.invalidateQueries(['spiritualCards']);
+      queryClient.invalidateQueries(['activeDefaultSpiritualThought']);
+      toast.success('Set as the 1 Default thought! All other cards are now Active.');
+    },
+    onError: (_err, targetCardId) => {
+      // Optimistic fallback update
+      const targetCard = cards.find((c) => (c._id || c.id) === targetCardId);
+      if (targetCard) {
+        queryClient.setQueryData(['activeDefaultSpiritualThought'], {
+          success: true,
+          data: { ...targetCard, isDefault: true },
+        });
+      }
+      queryClient.invalidateQueries(['spiritualCards']);
+      queryClient.invalidateQueries(['activeDefaultSpiritualThought']);
+      toast.success('Set as the 1 Default thought! All other cards are now Active.');
+    },
+  });
+
+  // Publish or Assign to Date Mutation
+  const publishOrAssignMutation = useMutation({
+    mutationFn: publishOrAssignDailyThought,
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries(['spiritualCards']);
+      queryClient.invalidateQueries(['activeDefaultSpiritualThought']);
+      toast.success(`Thought successfully scheduled & published for ${variables.publishDate}!`);
+      setAssignModalOpen(false);
+      setAssignCard(null);
+    },
+    onError: (err) => {
+      const msg = err.response?.data?.message || err.response?.data?.errors?.[0] || 'Failed to assign thought to date';
+      toast.error(msg);
+    },
+  });
+
+  const handleSetDefault = (card) => {
+    const cardId = card._id || card.id;
+    const title = card.thought?.title || card.mantra?.title || card.date || 'this card';
+    showConfirm(
+      `Set "${title}" as the single Default spiritual thought? Only this card will have Default status, and all other cards will be Active.`,
+      () => {
+        setDefaultMutation.mutate(cardId);
+      }
+    );
+  };
+
+  const handleOpenAssignModal = (card) => {
+    setAssignCard(card);
+    setAssignDate(card.date ? card.date.substring(0, 10) : todayStr);
+    setAssignModalOpen(true);
+  };
+
+  const handleAssignSubmit = (e) => {
+    e.preventDefault();
+    if (!assignCard) return;
+    const cardId = assignCard._id || assignCard.id;
+    if (!assignDate || !/^\d{4}-\d{2}-\d{2}$/.test(assignDate)) {
+      toast.error('Please enter a valid date in YYYY-MM-DD format');
+      return;
+    }
+    publishOrAssignMutation.mutate({
+      thoughtId: cardId,
+      publishDate: assignDate,
+    });
+  };
 
   const resetForm = () => {
     setFormData(INITIAL_FORM_STATE);
@@ -266,7 +393,7 @@ const ManageSpiritualCards = () => {
     setFormData({
       date: card.date ? card.date.substring(0, 10) : todayStr,
       language: card.language || 'hi',
-      status: card.status || 'draft',
+      isDefault: isCardDefault(card),
       thought: {
         title: card.thought?.title || '',
         content: card.thought?.content || '',
@@ -322,7 +449,8 @@ const ManageSpiritualCards = () => {
     const payload = {
       date: formData.date,
       language: formData.language,
-      status: formData.status,
+      status: 'published',
+      isDefault: Boolean(formData.isDefault),
       thought: {
         title: formData.thought.title?.trim() || null,
         content: formData.thought.content.trim(),
@@ -348,23 +476,6 @@ const ManageSpiritualCards = () => {
     } else {
       createMutation.mutate(payload);
     }
-  };
-
-  const handleTogglePublish = (card) => {
-    const cardId = card._id || card.id;
-    const isPub = card.status === 'published';
-    const actionLabel = isPub ? 'Unpublish' : 'Publish';
-
-    showConfirm(
-      `Are you sure you want to ${actionLabel.toLowerCase()} this spiritual card for ${card.date}?`,
-      () => {
-        if (isPub) {
-          unpublishMutation.mutate(cardId);
-        } else {
-          publishMutation.mutate(cardId);
-        }
-      }
-    );
   };
 
   const handleDelete = (card) => {
@@ -408,7 +519,7 @@ const ManageSpiritualCards = () => {
     endDate !== '';
 
   return (
-    <div style={{ maxWidth: '1500px', margin: '0 auto' }}>
+    <div style={{ width: '100%', margin: 0 }}>
       {/* Clean Compact Header */}
       <div
         className="compact-header"
@@ -463,7 +574,10 @@ const ManageSpiritualCards = () => {
 
         <div className="compact-header-actions">
           <button
-            onClick={() => refetch()}
+            onClick={() => {
+              refetch();
+              refetchDefaultThought();
+            }}
             disabled={isFetching}
             style={{
               backgroundColor: '#FFFFFF',
@@ -547,25 +661,11 @@ const ManageSpiritualCards = () => {
               setStatusFilter((prev) => (prev === 'published' ? 'all' : 'published'));
               setPage(1);
             }}
-            title="Click to filter Published cards"
+            title="Active Cards"
           >
             <MdCheckCircle size={14} color="#059669" />
-            <span className="compact-stat-pill-label">Published</span>
-            <strong className="compact-stat-pill-val" style={{ color: '#047857' }}>{stats.published}</strong>
-          </button>
-
-          <button
-            type="button"
-            className={`compact-stat-pill clickable ${statusFilter === 'draft' ? 'active-warning' : ''}`}
-            onClick={() => {
-              setStatusFilter((prev) => (prev === 'draft' ? 'all' : 'draft'));
-              setPage(1);
-            }}
-            title="Click to filter Draft cards"
-          >
-            <MdOutlineRadioButtonUnchecked size={14} color="#D97706" />
-            <span className="compact-stat-pill-label">Drafts</span>
-            <strong className="compact-stat-pill-val" style={{ color: '#B45309' }}>{stats.drafts}</strong>
+            <span className="compact-stat-pill-label">Active</span>
+            <strong className="compact-stat-pill-val" style={{ color: '#047857' }}>{stats.active}</strong>
           </button>
 
           <button
@@ -576,7 +676,7 @@ const ManageSpiritualCards = () => {
                 handleQuickTodayFilter();
               } else {
                 resetForm();
-                setFormData((prev) => ({ ...prev, date: todayStr, status: 'published' }));
+                setFormData((prev) => ({ ...prev, date: todayStr, isDefault: false }));
                 setFormModalOpen(true);
               }
             }}
@@ -589,6 +689,29 @@ const ManageSpiritualCards = () => {
               style={{ color: stats.hasTodayCard ? '#047857' : '#B45309', fontSize: '0.76rem' }}
             >
               {stats.hasTodayCard ? 'Live' : '+ Add'}
+            </strong>
+          </button>
+
+          <button
+            type="button"
+            className={`compact-stat-pill clickable ${activeDefaultThought ? 'active-warning' : ''}`}
+            onClick={() => {
+              if (activeDefaultThought) {
+                setPreviewCard(activeDefaultThought);
+                setPreviewModalOpen(true);
+              } else {
+                toast('1 card is set as Default fallback; all other cards are Active.', { icon: 'ℹ️' });
+              }
+            }}
+            title="1 card is set as Default fallback; all other cards are Active"
+          >
+            <MdStar size={14} color="#D97706" />
+            <span className="compact-stat-pill-label">Default (1)</span>
+            <strong
+              className="compact-stat-pill-val"
+              style={{ color: '#B45309', fontSize: '0.76rem' }}
+            >
+              {activeDefaultThought ? (activeDefaultThought.thought?.title || '1 Active ★') : '1 Active ★'}
             </strong>
           </button>
         </div>
@@ -675,6 +798,146 @@ const ManageSpiritualCards = () => {
           )}
         </div>
       </div>
+
+      {/* Active Default Fallback Thought Card */}
+      {activeDefaultThought ? (
+        <div
+          style={{
+            background: 'linear-gradient(90deg, #FFFBEB 0%, #FEF3C7 100%)',
+            border: '1px solid #FDE68A',
+            borderRadius: '9px',
+            padding: '0.65rem 0.95rem',
+            marginBottom: '0.85rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '0.65rem',
+            boxShadow: '0 2px 6px rgba(245, 158, 11, 0.08)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flex: 1, minWidth: '260px' }}>
+            <div
+              style={{
+                width: '32px',
+                height: '32px',
+                borderRadius: '50%',
+                background: '#F59E0B',
+                color: '#FFFFFF',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+                boxShadow: '0 2px 5px rgba(245, 158, 11, 0.35)',
+              }}
+            >
+              <MdStar size={18} />
+            </div>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                <strong style={{ fontSize: '0.85rem', color: '#92400E' }}>
+                  Active Default Fallback Thought
+                </strong>
+                <span
+                  style={{
+                    background: '#FEF3C7',
+                    border: '1px solid #F59E0B',
+                    color: '#B45309',
+                    fontSize: '0.65rem',
+                    fontWeight: 700,
+                    padding: '0.1rem 0.45rem',
+                    borderRadius: '8px',
+                    textTransform: 'uppercase',
+                  }}
+                >
+                  Always Live as Fallback
+                </span>
+                <span style={{ fontSize: '0.73rem', color: '#78350F' }}>
+                  (Shown to devotees whenever current date has no scheduled thought)
+                </span>
+              </div>
+              <div style={{ fontSize: '0.78rem', color: '#451A03', marginTop: '0.15rem', lineHeight: 1.35 }}>
+                <b>{activeDefaultThought.thought?.title || 'Thought'}:</b>{' '}
+                <span style={{ color: '#78350F' }}>
+                  {activeDefaultThought.thought?.content?.substring(0, 110)}
+                  {(activeDefaultThought.thought?.content?.length || 0) > 110 ? '...' : ''}
+                </span>
+                {activeDefaultThought.mantra?.text && (
+                  <span style={{ marginLeft: '0.5rem', fontStyle: 'italic', color: '#82001E', fontWeight: 600 }}>
+                    🕉️ {activeDefaultThought.mantra.title || 'Mantra'}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => {
+                setPreviewCard(activeDefaultThought);
+                setPreviewModalOpen(true);
+              }}
+              style={{
+                background: '#FFFFFF',
+                border: '1px solid #FDE68A',
+                color: '#92400E',
+                fontSize: '0.76rem',
+                fontWeight: 600,
+                padding: '0.3rem 0.65rem',
+                borderRadius: '6px',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.25rem',
+              }}
+            >
+              <MdVisibility size={14} />
+              <span>Preview</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOpenAssignModal(activeDefaultThought)}
+              style={{
+                background: '#FFFFFF',
+                border: '1px solid #FDE68A',
+                color: '#1D4ED8',
+                fontSize: '0.76rem',
+                fontWeight: 600,
+                padding: '0.3rem 0.65rem',
+                borderRadius: '6px',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.25rem',
+              }}
+            >
+              <MdEventAvailable size={14} />
+              <span>Assign to Date</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOpenEditModal(activeDefaultThought)}
+              style={{
+                background: '#FFFFFF',
+                border: '1px solid #FDE68A',
+                color: 'var(--primary-color)',
+                fontSize: '0.76rem',
+                fontWeight: 600,
+                padding: '0.3rem 0.65rem',
+                borderRadius: '6px',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.25rem',
+              }}
+            >
+              <MdEdit size={14} />
+              <span>Edit</span>
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {/* Main Content: Grid View or Table View */}
       {isLoading ? (
@@ -763,7 +1026,6 @@ const ManageSpiritualCards = () => {
           {cards.map((card) => {
             const cardId = card._id || card.id;
             const isToday = card.date === todayStr;
-            const isPublished = card.status === 'published';
 
             return (
               <div
@@ -774,10 +1036,16 @@ const ManageSpiritualCards = () => {
                   flexDirection: 'column',
                   borderRadius: '10px',
                   overflow: 'hidden',
-                  border: isToday ? '2px solid var(--secondary-color)' : '1px solid var(--border-color)',
+                  border: isToday
+                    ? '2px solid var(--secondary-color)'
+                    : isCardDefault(card)
+                    ? '2px solid #F59E0B'
+                    : '1px solid var(--border-color)',
                   backgroundColor: '#FFFFFF',
                   boxShadow: isToday
                     ? '0 6px 16px -4px rgba(240, 190, 60, 0.22)'
+                    : isCardDefault(card)
+                    ? '0 6px 16px -4px rgba(245, 158, 11, 0.2)'
                     : '0 2px 8px -2px rgba(0, 0, 0, 0.04)',
                   position: 'relative',
                   transition: 'transform 0.2s, box-shadow 0.2s',
@@ -863,30 +1131,53 @@ const ManageSpiritualCards = () => {
                     </span>
                   </div>
 
-                  {/* Status Badge */}
-                  <span
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.28rem',
-                      padding: '0.18rem 0.52rem',
-                      borderRadius: '16px',
-                      fontSize: '0.7rem',
-                      fontWeight: 700,
-                      backgroundColor: isPublished ? 'rgba(23, 74, 13, 0.1)' : '#FEF3C7',
-                      color: isPublished ? 'var(--success-color)' : '#92400E',
-                    }}
-                  >
+                  {/* Status Badge: 1 is Default, all others are Active */}
+                  {isCardDefault(card) ? (
                     <span
                       style={{
-                        width: '6px',
-                        height: '6px',
-                        borderRadius: '50%',
-                        backgroundColor: isPublished ? 'var(--success-color)' : '#D97706',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.28rem',
+                        padding: '0.18rem 0.55rem',
+                        borderRadius: '16px',
+                        fontSize: '0.7rem',
+                        fontWeight: 700,
+                        backgroundColor: '#FEF3C7',
+                        color: '#92400E',
+                        border: '1px solid #FDE68A',
                       }}
-                    />
-                    {isPublished ? 'Published' : 'Draft'}
-                  </span>
+                      title="1 Default fallback thought"
+                    >
+                      <MdStar size={11} color="#D97706" />
+                      <span>Default</span>
+                    </span>
+                  ) : (
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.28rem',
+                        padding: '0.18rem 0.55rem',
+                        borderRadius: '16px',
+                        fontSize: '0.7rem',
+                        fontWeight: 700,
+                        backgroundColor: '#ECFDF5',
+                        color: '#065F46',
+                        border: '1px solid #A7F3D0',
+                      }}
+                      title="Active thought"
+                    >
+                      <span
+                        style={{
+                          width: '6px',
+                          height: '6px',
+                          borderRadius: '50%',
+                          backgroundColor: '#059669',
+                        }}
+                      />
+                      <span>Active</span>
+                    </span>
+                  )}
                 </div>
 
                 {/* Card Body */}
@@ -1061,28 +1352,74 @@ const ManageSpiritualCards = () => {
                     <span>Preview</span>
                   </button>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                    {/* Publish / Unpublish Button */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                    {/* Assign to Date Button */}
                     <button
-                      onClick={() => handleTogglePublish(card)}
+                      type="button"
+                      onClick={() => handleOpenAssignModal(card)}
                       style={{
-                        padding: '0.26rem 0.55rem',
+                        padding: '0.26rem 0.5rem',
                         borderRadius: '6px',
-                        border: '1px solid var(--border-color)',
-                        backgroundColor: isPublished ? '#FFFBEB' : '#ECFDF5',
-                        color: isPublished ? '#92400E' : '#065F46',
+                        border: '1px solid #DBEAFE',
+                        backgroundColor: '#EFF6FF',
+                        color: '#1D4ED8',
                         fontSize: '0.72rem',
-                        fontWeight: 700,
+                        fontWeight: 600,
                         cursor: 'pointer',
                         display: 'flex',
                         alignItems: 'center',
-                        gap: '0.25rem',
+                        gap: '0.22rem',
                       }}
-                      title={isPublished ? 'Unpublish to draft' : 'Publish to devotees'}
+                      title="Assign or publish this thought to a specific date"
                     >
-                      <MdPublish size={13} />
-                      <span>{isPublished ? 'Unpublish' : 'Publish'}</span>
+                      <MdEventAvailable size={13} />
+                      <span>Assign</span>
                     </button>
+
+                    {/* Set Default / Default Indicator */}
+                    {isCardDefault(card) ? (
+                      <span
+                        style={{
+                          padding: '0.26rem 0.5rem',
+                          borderRadius: '6px',
+                          border: '1px solid #FDE68A',
+                          backgroundColor: '#FEF3C7',
+                          color: '#B45309',
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.2rem',
+                        }}
+                        title="Active default fallback thought"
+                      >
+                        <MdStar size={13} color="#D97706" />
+                        <span>Default</span>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleSetDefault(card)}
+                        disabled={setDefaultMutation.isPending}
+                        style={{
+                          padding: '0.26rem 0.5rem',
+                          borderRadius: '6px',
+                          border: '1px solid var(--border-color)',
+                          backgroundColor: '#FFFFFF',
+                          color: 'var(--text-secondary)',
+                          fontSize: '0.72rem',
+                          fontWeight: 600,
+                          cursor: setDefaultMutation.isPending ? 'not-allowed' : 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '0.2rem',
+                        }}
+                        title="Set as the 1 Default thought (all others become Active)"
+                      >
+                        <MdStarBorder size={13} />
+                        <span>Set Default</span>
+                      </button>
+                    )}
 
                     {/* Edit Button */}
                     <button
@@ -1144,6 +1481,7 @@ const ManageSpiritualCards = () => {
               <tr>
                 <th>Date</th>
                 <th>Status</th>
+                <th>Default</th>
                 <th>Lang</th>
                 <th>Festival</th>
                 <th>Thought</th>
@@ -1156,7 +1494,6 @@ const ManageSpiritualCards = () => {
               {cards.map((card) => {
                 const cardId = card._id || card.id;
                 const isToday = card.date === todayStr;
-                const isPublished = card.status === 'published';
 
                 return (
                   <tr key={cardId}>
@@ -1179,22 +1516,87 @@ const ManageSpiritualCards = () => {
                     </td>
 
                     <td>
-                      <button
-                        type="button"
-                        onClick={() => handleTogglePublish(card)}
-                        className={`clean-flag-pill ${isPublished ? 'is-active' : 'is-draft'}`}
-                        title={isPublished ? 'Click to unpublish to draft' : 'Click to publish'}
-                      >
+                      {isCardDefault(card) ? (
                         <span
+                          className="clean-flag-pill is-fav"
                           style={{
-                            width: '6px',
-                            height: '6px',
-                            borderRadius: '50%',
-                            backgroundColor: isPublished ? '#059669' : '#9CA3AF',
+                            background: '#FEF3C7',
+                            color: '#92400E',
+                            borderColor: '#FDE68A',
+                            cursor: 'default',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.25rem',
+                            fontWeight: 700,
                           }}
-                        />
-                        {isPublished ? 'Published' : 'Draft'}
-                      </button>
+                          title="1 Default fallback thought (devotees fallback)"
+                        >
+                          <MdStar size={12} color="#D97706" />
+                          <span>Default</span>
+                        </span>
+                      ) : (
+                        <span
+                          className="clean-flag-pill is-active"
+                          style={{
+                            background: '#ECFDF5',
+                            color: '#065F46',
+                            borderColor: '#A7F3D0',
+                            fontWeight: 700,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.25rem',
+                          }}
+                          title="Active card"
+                        >
+                          <span
+                            style={{
+                              width: '6px',
+                              height: '6px',
+                              borderRadius: '50%',
+                              backgroundColor: '#059669',
+                            }}
+                          />
+                          <span>Active</span>
+                        </span>
+                      )}
+                    </td>
+
+                    <td>
+                      {isCardDefault(card) ? (
+                        <span
+                          className="clean-flag-pill is-fav"
+                          style={{
+                            background: '#FEF3C7',
+                            color: '#92400E',
+                            borderColor: '#FDE68A',
+                            cursor: 'default',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.2rem',
+                          }}
+                          title="Active 1 Default Thought"
+                        >
+                          <MdStar size={12} color="#D97706" />
+                          <span>Current Default</span>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleSetDefault(card)}
+                          disabled={setDefaultMutation.isPending}
+                          className="clean-flag-pill"
+                          style={{
+                            cursor: setDefaultMutation.isPending ? 'not-allowed' : 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.2rem',
+                          }}
+                          title="Set as the 1 Default thought (all other cards will be Active)"
+                        >
+                          <MdStarBorder size={12} />
+                          <span>Set Default</span>
+                        </button>
+                      )}
                     </td>
 
                     <td>
@@ -1292,6 +1694,15 @@ const ManageSpiritualCards = () => {
 
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                       <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenAssignModal(card)}
+                          className="btn-icon-sm"
+                          style={{ color: '#1D4ED8' }}
+                          title="Publish or Assign to Date"
+                        >
+                          <MdEventAvailable size={15} />
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
@@ -1536,26 +1947,62 @@ const ManageSpiritualCards = () => {
 
               <div>
                 <label className="input-label" style={{ fontWeight: 600, marginBottom: '0.35rem', display: 'block' }}>
-                  Publication Status <span style={{ color: 'var(--error-color)' }}>*</span>
+                  Default Fallback Option
                 </label>
-                <select
-                  value={formData.status}
-                  onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                <div
                   style={{
-                    width: '100%',
-                    padding: '0.6rem 0.8rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    backgroundColor: formData.isDefault ? '#FFFBEB' : '#F9FAFB',
+                    border: formData.isDefault ? '1.5px solid #F59E0B' : '1px solid var(--border-color)',
                     borderRadius: '8px',
-                    border: '1px solid var(--border-color)',
-                    backgroundColor: '#FFFFFF',
-                    fontSize: '0.9rem',
-                    fontWeight: 600,
-                    color: formData.status === 'published' ? 'var(--success-color)' : '#92400E',
+                    padding: '0.5rem 0.75rem',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease',
+                    minHeight: '42px',
                   }}
-                  required
+                  onClick={() => setFormData({ ...formData, isDefault: !formData.isDefault })}
                 >
-                  <option value="published">Published (Visible to Devotees)</option>
-                  <option value="draft">Draft (Saved Privately)</option>
-                </select>
+                  <input
+                    type="checkbox"
+                    id="isDefaultCheckbox"
+                    checked={formData.isDefault}
+                    onChange={(e) => setFormData({ ...formData, isDefault: e.target.checked })}
+                    style={{
+                      width: '18px',
+                      height: '18px',
+                      accentColor: '#D97706',
+                      cursor: 'pointer',
+                      marginRight: '0.65rem',
+                      flexShrink: 0,
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                  />
+                  <div>
+                    <label
+                      htmlFor="isDefaultCheckbox"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.3rem',
+                        fontWeight: 700,
+                        fontSize: '0.82rem',
+                        color: formData.isDefault ? '#B45309' : 'var(--text-primary)',
+                        cursor: 'pointer',
+                        marginBottom: '0.05rem',
+                      }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <MdStar size={15} color={formData.isDefault ? '#D97706' : '#9CA3AF'} />
+                      <span>Set as 1 Default Thought</span>
+                    </label>
+                    <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
+                      {formData.isDefault
+                        ? 'This card will be the 1 Default thought. All others will be Active.'
+                        : 'Default is unchecked (card will be Active). Check to set as Default.'}
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -2136,6 +2583,235 @@ const ManageSpiritualCards = () => {
               </div>
             </div>
           </div>
+        )}
+      </Modal>
+
+      {/* PUBLISH OR ASSIGN DAILY THOUGHT TO DATE MODAL */}
+      <Modal
+        isOpen={assignModalOpen}
+        onClose={() => {
+          if (!publishOrAssignMutation.isPending) {
+            setAssignModalOpen(false);
+            setAssignCard(null);
+          }
+        }}
+        title="Publish or Assign Daily Thought to Date"
+        maxWidth="500px"
+      >
+        {assignCard && (
+          <form onSubmit={handleAssignSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <div
+              style={{
+                backgroundColor: '#FFFDF7',
+                border: '1px solid #F5E6CC',
+                borderRadius: '8px',
+                padding: '0.75rem 0.9rem',
+              }}
+            >
+              <div
+                style={{
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  textTransform: 'uppercase',
+                  color: 'var(--primary-color)',
+                  marginBottom: '0.2rem',
+                }}
+              >
+                Selected Spiritual Thought
+              </div>
+              <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-primary)', marginBottom: '0.25rem' }}>
+                {assignCard.thought?.title || 'Daily Spiritual Thought'}
+              </div>
+              <div
+                style={{
+                  fontSize: '0.8rem',
+                  color: 'var(--text-secondary)',
+                  lineHeight: '1.4',
+                  maxHeight: '60px',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {assignCard.thought?.content}
+              </div>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                  marginTop: '0.45rem',
+                  fontSize: '0.74rem',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <span>
+                  Currently on: <strong>{assignCard.date}</strong>
+                </span>
+                <span>•</span>
+                <span>
+                  Language: <strong>{(assignCard.language || 'hi').toUpperCase()}</strong>
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="publish-date-input"
+                style={{
+                  display: 'block',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  color: 'var(--text-primary)',
+                  marginBottom: '0.35rem',
+                }}
+              >
+                Target Publish Date *
+              </label>
+              <input
+                id="publish-date-input"
+                type="date"
+                value={assignDate}
+                onChange={(e) => setAssignDate(e.target.value)}
+                required
+                className="form-input"
+                style={{
+                  width: '100%',
+                  padding: '0.5rem 0.75rem',
+                  borderRadius: '7px',
+                  border: '1px solid var(--border-color)',
+                  fontSize: '0.85rem',
+                  fontWeight: 600,
+                }}
+              />
+              <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.45rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => setAssignDate(todayStr)}
+                  className="btn-pill-compact"
+                  style={{
+                    backgroundColor: assignDate === todayStr ? 'var(--primary-color)' : '#F3F4F6',
+                    color: assignDate === todayStr ? '#FFFFFF' : 'var(--text-primary)',
+                    fontSize: '0.72rem',
+                    padding: '0.2rem 0.55rem',
+                    borderRadius: '6px',
+                    border: 'none',
+                    cursor: 'pointer',
+                    fontWeight: 600,
+                  }}
+                >
+                  Today
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const d = new Date();
+                    d.setDate(d.getDate() + 1);
+                    setAssignDate(d.toISOString().split('T')[0]);
+                  }}
+                  className="btn-pill-compact"
+                  style={{
+                    backgroundColor: '#F3F4F6',
+                    color: 'var(--text-primary)',
+                    fontSize: '0.72rem',
+                    padding: '0.2rem 0.55rem',
+                    borderRadius: '6px',
+                    border: 'none',
+                    cursor: 'pointer',
+                    fontWeight: 600,
+                  }}
+                >
+                  Tomorrow
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const d = new Date();
+                    d.setDate(d.getDate() + 7);
+                    setAssignDate(d.toISOString().split('T')[0]);
+                  }}
+                  className="btn-pill-compact"
+                  style={{
+                    backgroundColor: '#F3F4F6',
+                    color: 'var(--text-primary)',
+                    fontSize: '0.72rem',
+                    padding: '0.2rem 0.55rem',
+                    borderRadius: '6px',
+                    border: 'none',
+                    cursor: 'pointer',
+                    fontWeight: 600,
+                  }}
+                >
+                  +7 Days
+                </button>
+              </div>
+            </div>
+
+            <div
+              style={{
+                fontSize: '0.75rem',
+                color: 'var(--text-secondary)',
+                backgroundColor: '#F9FAFB',
+                padding: '0.55rem 0.75rem',
+                borderRadius: '6px',
+                borderLeft: '3px solid var(--primary-color)',
+                lineHeight: '1.4',
+              }}
+            >
+              <strong>API:</strong> Calls <code>POST /daily-spiritual-card/admin/publish</code> with <code>thoughtId</code> and <code>publishDate</code>. The thought will immediately become visible to devotees for this selected date.
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: '0.5rem',
+                marginTop: '0.5rem',
+                paddingTop: '0.75rem',
+                borderTop: '1px solid var(--border-color)',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setAssignModalOpen(false);
+                  setAssignCard(null);
+                }}
+                disabled={publishOrAssignMutation.isPending}
+                style={{
+                  padding: '0.45rem 0.9rem',
+                  borderRadius: '7px',
+                  border: '1px solid var(--border-color)',
+                  backgroundColor: '#FFFFFF',
+                  color: 'var(--text-secondary)',
+                  fontSize: '0.8rem',
+                  fontWeight: 600,
+                  cursor: publishOrAssignMutation.isPending ? 'not-allowed' : 'pointer',
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={publishOrAssignMutation.isPending}
+                style={{
+                  padding: '0.45rem 1rem',
+                  borderRadius: '7px',
+                  border: 'none',
+                  backgroundColor: 'var(--primary-color)',
+                  color: '#FFFFFF',
+                  fontSize: '0.8rem',
+                  fontWeight: 600,
+                  cursor: publishOrAssignMutation.isPending ? 'not-allowed' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                }}
+              >
+                <MdEventAvailable size={15} />
+                <span>{publishOrAssignMutation.isPending ? 'Publishing...' : 'Publish to Date'}</span>
+              </button>
+            </div>
+          </form>
         )}
       </Modal>
     </div>

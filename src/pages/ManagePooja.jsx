@@ -23,7 +23,9 @@ import {
   MdLink,
   MdUploadFile,
   MdFolderOpen,
+  MdAccountTree,
   MdCheckCircle,
+  MdWarningAmber,
 } from 'react-icons/md';
 import {
   getAllPoojaCategories,
@@ -67,6 +69,33 @@ const stripHtml = (html) => {
   return html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 };
 
+// Helper to recursively flatten any subcategory tree with depths and paths
+const flattenSubCategoryTree = (nodes, depth = 0, parentPath = []) => {
+  let out = [];
+  if (!Array.isArray(nodes)) return out;
+  for (const n of nodes) {
+    const p = [...parentPath, n.subCategoryName || 'Untitled'];
+    const level = n.level || depth + 1;
+    const hasChildren = Array.isArray(n.children) && n.children.length > 0;
+    const isLeaf = !hasChildren;
+    const childrenCount = hasChildren ? n.children.length : 0;
+
+    out.push({
+      ...n,
+      depth,
+      level,
+      isLeaf,
+      childrenCount,
+      path: p,
+      pathString: p.join(' › '),
+    });
+    if (hasChildren) {
+      out = out.concat(flattenSubCategoryTree(n.children, depth + 1, p));
+    }
+  }
+  return out;
+};
+
 const ManagePooja = () => {
   const { showConfirm } = useConfirmModal();
   const queryClient = useQueryClient();
@@ -94,6 +123,7 @@ const ManagePooja = () => {
   const [subCatModalOpen, setSubCatModalOpen] = useState(false);
   const [newCatName, setNewCatName] = useState('');
   const [newSubCatName, setNewSubCatName] = useState('');
+  const [newSubCatParentId, setNewSubCatParentId] = useState('');
 
   // Queries
   const { data: rawCategories = [], isLoading: isCatLoading } = useQuery({
@@ -165,16 +195,66 @@ const ManagePooja = () => {
     [rawSubCategories]
   );
 
+  // All subcategories flattened across all levels for lookups and breadcrumbs
+  const allSubCategoriesFlat = useMemo(() => {
+    return flattenSubCategoryTree(subCategories);
+  }, [subCategories]);
+
   const poojas = useMemo(
     () => (Array.isArray(rawPoojas) ? rawPoojas : rawPoojas?.data || rawPoojas?.poojas || []),
     [rawPoojas]
   );
 
-  // Filtered subcategories for selected category in form
-  const filteredSubCategories = useMemo(() => {
+  // Nested hierarchy ordered list for subcategory selector
+  const orderedSubCategories = useMemo(() => {
     if (!formState.categoryId) return [];
-    return subCategories.filter((sub) => String(idOf(sub.categoryId)) === String(formState.categoryId));
+    const subsInCat = subCategories.filter(
+      (sub) => String(idOf(sub.categoryId)) === String(formState.categoryId)
+    );
+
+    // If subsInCat already has tree with children, flatten directly
+    const hasPrebuiltChildren = subsInCat.some(
+      (s) => Array.isArray(s.children) && s.children.length > 0
+    );
+
+    if (hasPrebuiltChildren) {
+      // Filter root nodes (nodes without parentId or parentSubCategoryId)
+      const roots = subsInCat.filter((s) => {
+        const pId = s.parentSubCategoryId
+          ? idOf(s.parentSubCategoryId)
+          : (s.parentId ? idOf(s.parentId) : null);
+        return !pId;
+      });
+      return flattenSubCategoryTree(roots.length > 0 ? roots : subsInCat);
+    }
+
+    // Otherwise reconstruct tree from flat parentId links
+    const map = new Map();
+    subsInCat.forEach((s) => map.set(String(idOf(s)), { ...s, children: [] }));
+    const reconstructedRoots = [];
+    subsInCat.forEach((s) => {
+      const pId = s.parentSubCategoryId
+        ? String(idOf(s.parentSubCategoryId))
+        : (s.parentId ? String(idOf(s.parentId)) : null);
+      const cur = map.get(String(idOf(s)));
+      if (pId && map.has(pId)) {
+        map.get(pId).children.push(cur);
+      } else {
+        reconstructedRoots.push(cur);
+      }
+    });
+
+    return flattenSubCategoryTree(reconstructedRoots);
   }, [subCategories, formState.categoryId]);
+
+  const selectedSubCategoryObj = useMemo(() => {
+    if (!formState.subCategoryId) return null;
+    return (
+      orderedSubCategories.find(
+        (s) => String(idOf(s)) === String(formState.subCategoryId)
+      ) || null
+    );
+  }, [orderedSubCategories, formState.subCategoryId]);
 
   // Filtered list for UI
   const filteredPoojas = useMemo(() => {
@@ -340,6 +420,12 @@ const ManagePooja = () => {
       toast.error('Please select a sub category');
       return;
     }
+    if (selectedSubCategoryObj && !selectedSubCategoryObj.isLeaf) {
+      toast.error(
+        `"${selectedSubCategoryObj.subCategoryName}" has ${selectedSubCategoryObj.childrenCount} nested subcategories. You must select the final (deepest) subcategory to upload pooja content.`
+      );
+      return;
+    }
     if (!formState.sectionType) {
       toast.error('Please select a section type');
       return;
@@ -394,11 +480,19 @@ const ManagePooja = () => {
   };
 
   const resolveSubCategoryName = (pooja) => {
-    if (pooja.subCategoryId && typeof pooja.subCategoryId === 'object' && pooja.subCategoryId.subCategoryName) {
-      return pooja.subCategoryId.subCategoryName;
+    const rawSub = pooja.subCategoryId;
+    const subId = idOf(rawSub);
+    if (!subId) return 'Uncategorized';
+
+    const found = allSubCategoriesFlat.find((s) => String(idOf(s)) === String(subId));
+    if (found) {
+      return found.pathString || found.subCategoryName;
     }
-    const found = subCategories.find((s) => String(idOf(s)) === String(idOf(pooja.subCategoryId)));
-    return found ? found.subCategoryName : 'Uncategorized';
+
+    if (typeof rawSub === 'object' && rawSub?.subCategoryName) {
+      return rawSub.subCategoryName;
+    }
+    return 'Uncategorized';
   };
 
   const viewedPooja = useMemo(() => {
@@ -446,6 +540,15 @@ const ManagePooja = () => {
           >
             <MdFolderOpen size={16} />
             <span>Categories</span>
+          </button>
+
+          <button
+            onClick={() => navigate('/manage-pooja-subcategories')}
+            className="btn-outline-action"
+            title="Manage Nested Sub Categories"
+          >
+            <MdAccountTree size={16} />
+            <span>Sub Categories</span>
           </button>
 
           <div className="view-toggle-group">
@@ -893,9 +996,16 @@ const ManagePooja = () => {
                 </div>
 
                 <div className="input-group">
-                  <label className="input-label">
-                    Sub Category <span className="req">*</span>
-                  </label>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <label className="input-label">
+                      Sub Category <span className="req">*</span>
+                    </label>
+                    {formState.categoryId && (
+                      <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                        Must select the <strong>final subcategory</strong>
+                      </span>
+                    )}
+                  </div>
                   <select
                     className="input-field"
                     value={formState.subCategoryId}
@@ -913,17 +1023,88 @@ const ManagePooja = () => {
                     required
                   >
                     <option value="" disabled>
-                      {formState.categoryId ? 'Select a sub category' : 'Select a category first'}
+                      {formState.categoryId ? 'Select the final subcategory' : 'Select a category first'}
                     </option>
-                    {filteredSubCategories.map((sub) => (
-                      <option key={idOf(sub)} value={idOf(sub)}>
-                        {sub.subCategoryName}
-                      </option>
-                    ))}
+                    {orderedSubCategories.map((sub) => {
+                      const indent = '    '.repeat(sub.depth);
+                      if (!sub.isLeaf) {
+                        return (
+                          <option
+                            key={idOf(sub)}
+                            value={idOf(sub)}
+                            disabled
+                            style={{ color: '#94a3b8', fontStyle: 'italic', backgroundColor: '#f8fafc' }}
+                          >
+                            📁 {indent ? indent + '├── ' : ''}{sub.subCategoryName} (Branch - choose nested child below)
+                          </option>
+                        );
+                      }
+                      return (
+                        <option
+                          key={idOf(sub)}
+                          value={idOf(sub)}
+                          style={{ fontWeight: 600, color: '#1e293b' }}
+                        >
+                          🎯 {indent ? indent + '└── ' : ''}{sub.subCategoryName} [FINAL TARGET] ✓
+                        </option>
+                      );
+                    })}
                     <option value="ADD_NEW" style={{ fontWeight: 'bold', color: 'var(--primary-color)' }}>
                       + Add New Sub Category
                     </option>
                   </select>
+
+                  {/* Visual Path & Status Feedback */}
+                  {selectedSubCategoryObj && (
+                    <div style={{ marginTop: '0.4rem' }}>
+                      {selectedSubCategoryObj.isLeaf ? (
+                        <div
+                          style={{
+                            padding: '0.45rem 0.75rem',
+                            borderRadius: '6px',
+                            background: '#ecfdf5',
+                            border: '1px solid #a7f3d0',
+                            fontSize: '0.78rem',
+                            color: '#065f46',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.4rem',
+                          }}
+                        >
+                          <MdCheckCircle size={15} style={{ flexShrink: 0 }} />
+                          <span>
+                            <strong>Target Selected:</strong> {selectedSubCategoryObj.pathString}{' '}
+                            <span style={{ fontWeight: 700 }}>(Level {selectedSubCategoryObj.level} Final SubCategory — Ready for Pooja)</span>
+                          </span>
+                        </div>
+                      ) : (
+                        <div
+                          style={{
+                            padding: '0.45rem 0.75rem',
+                            borderRadius: '6px',
+                            background: '#fffbeb',
+                            border: '1px solid #fde68a',
+                            fontSize: '0.78rem',
+                            color: '#92400e',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.4rem',
+                          }}
+                        >
+                          <MdWarningAmber size={16} style={{ flexShrink: 0 }} />
+                          <span>
+                            <strong>Invalid Selection:</strong> "{selectedSubCategoryObj.subCategoryName}" has {selectedSubCategoryObj.childrenCount} nested subcategories. Please choose one of the nested subcategories below it.
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {!selectedSubCategoryObj && formState.categoryId && orderedSubCategories.length > 0 && (
+                    <span style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '3px', display: 'block' }}>
+                      ℹ️ Category has {orderedSubCategories.length} subcategories ({orderedSubCategories.filter((s) => s.isLeaf).length} final selectable). Only final subcategories can receive pooja content.
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -1253,7 +1434,7 @@ const ManagePooja = () => {
           ========================================================================= */}
       {subCatModalOpen && (
         <div className="modal-overlay" style={{ zIndex: 120 }} onClick={() => setSubCatModalOpen(false)}>
-          <div className="modal-content glass-panel" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '400px' }}>
+          <div className="modal-content glass-panel" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '420px' }}>
             <div className="modal-header">
               <h2 className="modal-title">Add Sub Category</h2>
               <button className="modal-close-btn" type="button" onClick={() => setSubCatModalOpen(false)}>
@@ -1268,9 +1449,11 @@ const ManagePooja = () => {
                 try {
                   const res = await createPoojaSubCategory({
                     categoryId: formState.categoryId,
+                    parentSubCategoryId: newSubCatParentId || null,
                     subCategoryName: newSubCatName.trim(),
                   });
                   queryClient.invalidateQueries({ queryKey: ['poojaSubCategories'] });
+                  queryClient.invalidateQueries({ queryKey: ['poojaSubCategoryTree'] });
                   toast.success('Sub-category created', { id: loadingToast });
                   const newSubId = res?.data?._id || res?.data?.id || res?._id || res?.id;
                   if (newSubId) {
@@ -1278,11 +1461,30 @@ const ManagePooja = () => {
                   }
                   setSubCatModalOpen(false);
                   setNewSubCatName('');
-                } catch {
-                  toast.error('Failed to create sub-category', { id: loadingToast });
+                  setNewSubCatParentId('');
+                } catch (err) {
+                  toast.error(err?.response?.data?.message || err?.message || 'Failed to create sub-category', { id: loadingToast });
                 }
               }}
             >
+              <div className="input-group">
+                <label className="input-label">Parent Sub Category (Optional)</label>
+                <select
+                  className="input-field"
+                  value={newSubCatParentId}
+                  onChange={(e) => setNewSubCatParentId(e.target.value)}
+                >
+                  <option value="">None (Level 1 Root Sub Category)</option>
+                  {orderedSubCategories.filter((s) => (s.level || 1) < 4).map((s) => (
+                    <option key={idOf(s)} value={idOf(s)}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+                <span style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '2px' }}>
+                  Choose "None" for Level 1 Root, or select an existing parent (up to Level 4).
+                </span>
+              </div>
               <div className="input-group">
                 <label className="input-label">Sub Category Name</label>
                 <input
@@ -1290,6 +1492,7 @@ const ManagePooja = () => {
                   className="input-field"
                   value={newSubCatName}
                   onChange={(e) => setNewSubCatName(e.target.value)}
+                  placeholder="e.g. Navgrah Havan"
                   required
                   autoFocus
                 />
@@ -1606,8 +1809,8 @@ const ManagePooja = () => {
           line-height: 1.4;
         }
         .pooja-rte-snippet {
-          background: #FDF9F1;
-          border: 1px solid rgba(130,0,30,0.1);
+          background: #FAFAFA;
+          border: 1px solid var(--border-color);
           border-radius: 7px;
           padding: 0.55rem 0.65rem;
           margin-bottom: 0.6rem;
@@ -1716,7 +1919,7 @@ const ManagePooja = () => {
           vertical-align: middle;
         }
         .pooja-table tr:last-child td { border-bottom: none; }
-        .pooja-table tbody tr:hover td { background: #FDF9F1; }
+        .pooja-table tbody tr:hover td { background: #F9FAFB; }
         .table-list-header {
           padding: 0.45rem 0.75rem;
           border-bottom: 1px solid var(--border-color);
@@ -1980,7 +2183,7 @@ const ManagePooja = () => {
         }
         .detail-rte-reader blockquote {
           border-left: 4px solid var(--primary-color);
-          background: #FDF9F1;
+          background: #FAFAFA;
           padding: 0.5rem 0.85rem;
           margin: 0.6rem 0;
           border-radius: 0 8px 8px 0;

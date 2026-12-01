@@ -13,20 +13,6 @@ const Login = () => {
   const navigate = useNavigate();
   const loginMutation = useLogin();
 
-  const handleOfflineLogin = () => {
-    const offlineAdmin = {
-      id: '6acf153354960408d52b2558',
-      token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjZhY2YxNTMzNTQ5NjA0MDhkNTJiMjU1OCIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc5MjA0NzMxMCwiZXhwIjoxNzk0NjM5MzEwfQ.sPSuHSfBdXJXwInB3lyI5w1mw8CvIEtLMp9ZmlLayQ4',
-      role: 'admin',
-      email: email || 'admin@viprasaarthi.com',
-      fullName: 'Admin'
-    };
-    localStorage.setItem('adminUser', JSON.stringify(offlineAdmin));
-    localStorage.setItem('token', offlineAdmin.token);
-    toast.success('Logged in as Offline Admin (Preview Mode)');
-    navigate('/dashboard');
-  };
-
   const handleSubmit = (e) => {
     e.preventDefault();
     setErrorMsg('');
@@ -72,15 +58,7 @@ const Login = () => {
         <form className="form-container" onSubmit={handleSubmit}>
           {errorMsg && (
             <div style={{ color: 'var(--error-color)', textAlign: 'center', backgroundColor: 'rgba(239, 68, 68, 0.1)', padding: '0.75rem', borderRadius: '6px', fontSize: '0.85rem' }}>
-              <div style={{ marginBottom: '0.5rem' }}>{errorMsg}</div>
-              <button
-                type="button"
-                onClick={handleOfflineLogin}
-                className="btn btn-outline"
-                style={{ width: '100%', padding: '0.45rem', fontSize: '0.8rem', borderColor: 'var(--primary-color)', color: 'var(--primary-color)' }}
-              >
-                Bypass & Continue to Dashboard (Offline Mode)
-              </button>
+              {errorMsg}
             </div>
           )}
 

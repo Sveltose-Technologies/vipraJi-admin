@@ -163,7 +163,7 @@ const RichTextEditor = ({
       html += '<tr>';
       for (let c = 0; c < cols; c++) {
         if (r === 0) {
-          html += `<th style="border: 1px solid #D1D5DB; padding: 8px; background: #FDF9F1; text-align: left; font-weight: 700;">Header ${c + 1}</th>`;
+          html += `<th style="border: 1px solid #D1D5DB; padding: 8px; background: #F9FAFB; text-align: left; font-weight: 700;">Header ${c + 1}</th>`;
         } else {
           html += `<td style="border: 1px solid #D1D5DB; padding: 8px;">Cell</td>`;
         }
@@ -685,7 +685,7 @@ const RichTextEditor = ({
           flex-wrap: wrap;
           gap: 0.4rem;
           padding: 0.35rem 0.6rem;
-          background: #FDF9F1;
+          background: #FAFAFA;
           border-bottom: 1px solid var(--border-color, #E5E7EB);
         }
         .rte-mode-tabs {
@@ -873,7 +873,7 @@ const RichTextEditor = ({
         }
         .rte-editable-area blockquote, .rte-preview-area blockquote {
           border-left: 4px solid var(--primary-color, #82001E);
-          background: #FDF9F1;
+          background: #FAFAFA;
           padding: 0.5rem 0.85rem;
           margin: 0.5rem 0;
           border-radius: 0 8px 8px 0;

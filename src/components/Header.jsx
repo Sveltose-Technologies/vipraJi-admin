@@ -1,9 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { MdLogout, MdPersonOutline, MdMenu } from 'react-icons/md';
+import { MdLogout, MdPersonOutline, MdMenu, MdLightMode, MdDarkMode } from 'react-icons/md';
+import { useTheme } from '../contexts/ThemeContext';
 
 const Header = ({ toggleSidebar }) => {
+  const { theme, toggleTheme } = useTheme();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef(null);
   const navigate = useNavigate();
@@ -130,6 +132,16 @@ const Header = ({ toggleSidebar }) => {
       </div>
 
       <div className="header-right">
+        <button
+          type="button"
+          className="theme-toggle-btn"
+          onClick={toggleTheme}
+          title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+          aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+        >
+          {theme === 'dark' ? <MdLightMode size={18} /> : <MdDarkMode size={18} />}
+        </button>
+
         <div className="user-dropdown-container" ref={dropdownRef}>
           <div
             className="user-dropdown-trigger"

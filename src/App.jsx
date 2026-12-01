@@ -19,11 +19,13 @@ import ManageStotram from "./pages/ManageStotram";
 import ManageAarti from "./pages/ManageAarti";
 import ManagePooja from "./pages/ManagePooja";
 import ManagePoojaCategory from "./pages/ManagePoojaCategory";
+import ManagePoojaSubCategory from "./pages/ManagePoojaSubCategory";
 import ManageStotramCategory from "./pages/ManageStotramCategory";
 import ManageStotramSubCategory from "./pages/ManageStotramSubCategory";
 import ManagePoojaSamagri from "./pages/ManagePoojaSamagri";
 import ManageYajman from "./pages/ManageYajman";
 import ManageAartiCategory from "./pages/ManageAartiCategory";
+import ManageAartiSubCategory from "./pages/ManageAartiSubCategory";
 import ManageYajmanCategory from "./pages/ManageYajmanCategory";
 import ManageSupportTickets from "./pages/ManageSupportTickets";
 const ManageCommunity = React.lazy(() => import("./pages/ManageCommunity"));
@@ -33,6 +35,7 @@ import ManageNotifications from "./pages/ManageNotifications";
 import ManageSpiritualCards from "./pages/ManageSpiritualCards";
 import ManageWelcomeScreen from "./pages/ManageWelcomeScreen";
 import AdminLayout from "./components/AdminLayout";
+import { ThemeProvider } from "./contexts/ThemeContext";
 import {
   createTermAndCondition,
   deleteTermAndCondition,
@@ -74,7 +77,8 @@ const queryClient = new QueryClient();
 
 function App() {
   return (
-    <QueryClientProvider client={queryClient}>
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
       <Toaster position="top-right" />
       <Router>
         <Routes>
@@ -111,6 +115,14 @@ function App() {
               element={<ManagePoojaCategory />}
             />
             <Route
+              path="/manage-pooja-subcategories"
+              element={<ManagePoojaSubCategory />}
+            />
+            <Route
+              path="/manage-pooja-sub-categories"
+              element={<ManagePoojaSubCategory />}
+            />
+            <Route
               path="/manage-pooja-samagri"
               element={<ManagePoojaSamagri />}
             />
@@ -123,10 +135,22 @@ function App() {
               path="/manage-stotram-subcategories"
               element={<ManageStotramSubCategory />}
             />
+            <Route
+              path="/manage-stotram-sub-categories"
+              element={<ManageStotramSubCategory />}
+            />
             <Route path="/manage-aarti" element={<ManageAarti />} />
             <Route
               path="/manage-aarti-categories"
               element={<ManageAartiCategory />}
+            />
+            <Route
+              path="/manage-aarti-subcategories"
+              element={<ManageAartiSubCategory />}
+            />
+            <Route
+              path="/manage-aarti-sub-categories"
+              element={<ManageAartiSubCategory />}
             />
             <Route path="/manage-yajman" element={<ManageYajman />} />
             <Route
@@ -171,6 +195,7 @@ function App() {
         </Routes>
       </Router>
     </QueryClientProvider>
+    </ThemeProvider>
   );
 }
 

@@ -48,3 +48,31 @@ export const deleteSpiritualCard = async (id) => {
   const response = await apiClient.delete(`/daily-spiritual-card/admin/delete/${id}`);
   return response.data;
 };
+
+/**
+ * Set a specific card as the active default spiritual thought
+ * (shown to devotees when no thought is set for the current date)
+ */
+export const setDefaultSpiritualThought = async (id) => {
+  const response = await apiClient.patch(`/daily-spiritual-card/admin/set-default/${id}`);
+  return response.data;
+};
+
+/**
+ * Publish or assign an existing spiritual thought to a specific date
+ */
+export const publishOrAssignDailyThought = async ({ thoughtId, publishDate }) => {
+  const response = await apiClient.post('/daily-spiritual-card/admin/publish', {
+    thoughtId,
+    publishDate,
+  });
+  return response.data;
+};
+
+/**
+ * Get the currently active default spiritual thought
+ */
+export const getActiveDefaultThought = async () => {
+  const response = await apiClient.get('/daily-spiritual-card/admin/default');
+  return response.data;
+};

@@ -1,4 +1,5 @@
 import { apiClient } from './apiClient';
+export * from './aartiSubCategory';
 
 export const createAartiCategory = async (data) => {
   const response = await apiClient.post('/aarti-category/create', data);

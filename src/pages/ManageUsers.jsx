@@ -9,11 +9,9 @@ import {
   MdVerified,
   MdOutlineErrorOutline,
   MdSearch,
-  MdFilterList,
   MdCheckCircle,
   MdCancel,
 } from "react-icons/md";
-import Modal from "../components/Modal";
 
 const ManageUsers = () => {
   const queryClient = useQueryClient();
@@ -86,7 +84,6 @@ const ManageUsers = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
 
   const users = useMemo(
     () => data?.data || data?.auths || data?.users || (Array.isArray(data) ? data : []),
@@ -173,86 +170,6 @@ const ManageUsers = () => {
     <div
       className="animate-fade-in ecom-layout"
     >
-      <Modal
-        isOpen={isFilterModalOpen}
-        onClose={() => setIsFilterModalOpen(false)}
-        title="Filters"
-      >
-        <div className="filter-section">
-          <h4>Role</h4>
-          <div className="filter-options">
-            <label className="filter-label">
-              <input
-                type="radio"
-                name="role"
-                checked={roleFilter === "all"}
-                onChange={() => setRoleFilter("all")}
-              />
-              All Roles
-            </label>
-            <label className="filter-label">
-              <input
-                type="radio"
-                name="role"
-                checked={roleFilter === "admin"}
-                onChange={() => setRoleFilter("admin")}
-              />
-              Admin
-            </label>
-            <label className="filter-label">
-              <input
-                type="radio"
-                name="role"
-                checked={roleFilter === "user"}
-                onChange={() => setRoleFilter("user")}
-              />
-              User
-            </label>
-          </div>
-        </div>
-
-        <div className="filter-section">
-          <h4>Account Status</h4>
-          <div className="filter-options">
-            <label className="filter-label">
-              <input
-                type="radio"
-                name="status"
-                checked={statusFilter === "all"}
-                onChange={() => setStatusFilter("all")}
-              />
-              All Status
-            </label>
-            <label className="filter-label">
-              <input
-                type="radio"
-                name="status"
-                checked={statusFilter === "active"}
-                onChange={() => setStatusFilter("active")}
-              />
-              Active
-            </label>
-            <label className="filter-label">
-              <input
-                type="radio"
-                name="status"
-                checked={statusFilter === "deactive" || statusFilter === "inactive"}
-                onChange={() => setStatusFilter("deactive")}
-              />
-              Deactive
-            </label>
-          </div>
-        </div>
-
-        <button
-          className="btn btn-primary"
-          style={{ width: "100%", marginTop: "0.75rem" }}
-          onClick={() => setIsFilterModalOpen(false)}
-        >
-          Apply Filters
-        </button>
-      </Modal>
-
       <div className="ecom-container">
         {/* RIGHT MAIN: LIST VIEW & SEARCH */}
         <main className="ecom-main">
@@ -318,36 +235,52 @@ const ManageUsers = () => {
                 />
               </div>
 
+              <select
+                className="compact-filter-select"
+                aria-label="Filter by role"
+                value={roleFilter}
+                onChange={(e) => setRoleFilter(e.target.value)}
+              >
+                <option value="all">All Roles</option>
+                <option value="admin">Admin</option>
+                <option value="user">User</option>
+              </select>
+
+              <select
+                className="compact-filter-select"
+                aria-label="Filter by account status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+              >
+                <option value="all">All Statuses</option>
+                <option value="active">Active</option>
+                <option value="deactive">Deactive</option>
+              </select>
+
               {(statusFilter !== "all" ||
                 roleFilter !== "all" ||
                 searchQuery !== "") && (
                 <button
-                  className="btn btn-outline"
-                  style={{ padding: "0.34rem 0.6rem", fontSize: "0.76rem" }}
+                  type="button"
+                  style={{
+                    background: "#FEF2F2",
+                    border: "1px solid #FECACA",
+                    color: "#DC2626",
+                    borderRadius: "6px",
+                    padding: "0.32rem 0.6rem",
+                    fontSize: "0.75rem",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
                   onClick={() => {
                     setRoleFilter("all");
                     setStatusFilter("all");
                     setSearchQuery("");
                   }}
                 >
-                  Clear
+                  Reset
                 </button>
               )}
-
-              <button
-                className="btn btn-primary"
-                onClick={() => setIsFilterModalOpen(true)}
-                style={{
-                  padding: "0.36rem 0.78rem",
-                  fontSize: "0.79rem",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "0.32rem",
-                }}
-              >
-                <MdFilterList size={16} />
-                Filters
-              </button>
             </div>
           </div>
 
