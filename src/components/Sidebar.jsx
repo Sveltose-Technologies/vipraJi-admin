@@ -16,6 +16,7 @@ import {
   MdClose,
   MdSelfImprovement,
   MdWavingHand,
+  MdLocalFireDepartment,
 } from "react-icons/md";
 
 const Sidebar = ({ isOpen, toggleSidebar }) => {
@@ -149,6 +150,17 @@ const Sidebar = ({ isOpen, toggleSidebar }) => {
           >
             <span className="sidebar-icon"><MdShoppingBasket size={18} /></span>
             <span className="sidebar-label">Pooja Samagri</span>
+          </NavLink>
+          <NavLink
+            to="/manage-havan"
+            title="Manage Hawan"
+            onClick={handleNavClick}
+            className={({ isActive }) =>
+              isActive ? "sidebar-link active" : "sidebar-link"
+            }
+          >
+            <span className="sidebar-icon"><MdLocalFireDepartment size={18} /></span>
+            <span className="sidebar-label">Manage Hawan</span>
           </NavLink>
           <NavLink
             to="/manage-stotram"

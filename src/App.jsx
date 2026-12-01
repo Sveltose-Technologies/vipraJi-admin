@@ -23,6 +23,9 @@ import ManagePoojaSubCategory from "./pages/ManagePoojaSubCategory";
 import ManageStotramCategory from "./pages/ManageStotramCategory";
 import ManageStotramSubCategory from "./pages/ManageStotramSubCategory";
 import ManagePoojaSamagri from "./pages/ManagePoojaSamagri";
+import ManageHavan from "./pages/ManageHavan";
+import ManageHavanCategory from "./pages/ManageHavanCategory";
+import ManageHavanSubCategory from "./pages/ManageHavanSubCategory";
 import ManageYajman from "./pages/ManageYajman";
 import ManageAartiCategory from "./pages/ManageAartiCategory";
 import ManageAartiSubCategory from "./pages/ManageAartiSubCategory";
@@ -125,6 +128,15 @@ function App() {
             <Route
               path="/manage-pooja-samagri"
               element={<ManagePoojaSamagri />}
+            />
+            <Route path="/manage-havan" element={<ManageHavan />} />
+            <Route
+              path="/manage-havan-categories"
+              element={<ManageHavanCategory />}
+            />
+            <Route
+              path="/manage-havan-subcategories"
+              element={<ManageHavanSubCategory />}
             />
             <Route path="/manage-stotram" element={<ManageStotram />} />
             <Route
