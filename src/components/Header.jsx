@@ -69,6 +69,10 @@ const Header = ({ toggleSidebar }) => {
       '/manage-stotram-subcategories': 'Stotram Sub-Categories',
       '/manage-aarti': 'Aarti',
       '/manage-aarti-categories': 'Aarti Categories',
+      '/manage-mandalam': 'Mandalam',
+      '/manage-sankalp': 'Sankalp',
+      '/manage-pushpanjali': 'Pushpanjali',
+      '/manage-prathna': 'Prathna',
       '/manage-yajman': 'Yajman',
       '/manage-yajman-categories': 'Yajman Categories',
       '/manage-subscriptions': 'Subscriptions',
@@ -78,6 +82,7 @@ const Header = ({ toggleSidebar }) => {
       '/manage-terms-and-conditions': 'Terms and Conditions',
       '/manage-privacy-policy': 'Privacy Policy',
       '/update-profile': 'Update Profile',
+      '/roles-permissions': 'Roles & Permissions',
       '/settings': 'Settings',
     };
 

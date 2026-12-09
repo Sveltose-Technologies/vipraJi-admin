@@ -81,8 +81,8 @@ const ManageUsers = () => {
     );
   };
 
+  const [activeTab, setActiveTab] = useState("users"); // "users" | "team"
   const [searchQuery, setSearchQuery] = useState("");
-  const [roleFilter, setRoleFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
 
   const users = useMemo(
@@ -90,16 +90,27 @@ const ManageUsers = () => {
     [data]
   );
 
+  const regularUsers = useMemo(
+    () => users.filter((u) => (u.role || "user").toLowerCase() !== "admin"),
+    [users]
+  );
+
+  const teamAdmins = useMemo(
+    () => users.filter((u) => (u.role || "").toLowerCase() === "admin"),
+    [users]
+  );
+
+  const tabBaseList = activeTab === "team" ? teamAdmins : regularUsers;
+
   const userStats = useMemo(() => {
-    const total = users.length;
-    const active = users.filter((u) => getUserStatus(u) === "active").length;
+    const total = tabBaseList.length;
+    const active = tabBaseList.filter((u) => getUserStatus(u) === "active").length;
     const deactive = total - active;
-    const admins = users.filter((u) => u.role === "admin").length;
-    return { total, active, deactive, admins };
-  }, [users, getUserStatus]);
+    return { total, active, deactive };
+  }, [tabBaseList, getUserStatus]);
 
   const filteredUsers = useMemo(() => {
-    return users.filter((user) => {
+    return tabBaseList.filter((user) => {
       // 1. Search Query (Name, Email, Phone)
       const query = searchQuery.toLowerCase();
       const matchesSearch =
@@ -108,17 +119,20 @@ const ManageUsers = () => {
         (user.email && user.email.toLowerCase().includes(query)) ||
         (user.mobileNumber && user.mobileNumber.toLowerCase().includes(query));
 
-      // 2. Role Filter
-      const matchesRole = roleFilter === "all" || user.role === roleFilter;
-
-      // 3. Status Filter
+      // 2. Status Filter
       const userStatus = getUserStatus(user);
       const matchesStatus =
         statusFilter === "all" || userStatus === statusFilter;
 
-      return matchesSearch && matchesRole && matchesStatus;
+      return matchesSearch && matchesStatus;
     });
-  }, [users, searchQuery, roleFilter, statusFilter, getUserStatus]);
+  }, [tabBaseList, searchQuery, statusFilter, getUserStatus]);
+
+  const handleTabSwitch = (tab) => {
+    setActiveTab(tab);
+    setStatusFilter("all");
+    setSearchQuery("");
+  };
 
   if (isLoading) {
     return (
@@ -173,18 +187,82 @@ const ManageUsers = () => {
       <div className="ecom-container">
         {/* RIGHT MAIN: LIST VIEW & SEARCH */}
         <main className="ecom-main">
+          {/* Tabs: Users | Viprasaarthi Team */}
+          <div
+            style={{
+              display: "flex",
+              gap: "0.5rem",
+              marginBottom: "0.85rem",
+              borderBottom: "1px solid var(--border-color)",
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => handleTabSwitch("users")}
+              style={{
+                padding: "0.48rem 0.95rem",
+                background: "none",
+                border: "none",
+                borderBottom:
+                  activeTab === "users"
+                    ? "2px solid var(--primary-color)"
+                    : "2px solid transparent",
+                color:
+                  activeTab === "users"
+                    ? "var(--primary-color)"
+                    : "var(--text-secondary)",
+                fontWeight: activeTab === "users" ? 600 : 400,
+                cursor: "pointer",
+                fontSize: "0.85rem",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "0.4rem",
+              }}
+            >
+              <MdPerson size={16} />
+              Users ({regularUsers.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => handleTabSwitch("team")}
+              style={{
+                padding: "0.48rem 0.95rem",
+                background: "none",
+                border: "none",
+                borderBottom:
+                  activeTab === "team"
+                    ? "2px solid var(--primary-color)"
+                    : "2px solid transparent",
+                color:
+                  activeTab === "team"
+                    ? "var(--primary-color)"
+                    : "var(--text-secondary)",
+                fontWeight: activeTab === "team" ? 600 : 400,
+                cursor: "pointer",
+                fontSize: "0.85rem",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "0.4rem",
+              }}
+            >
+              <MdVerified size={16} />
+              Viprasaarthi Team ({teamAdmins.length})
+            </button>
+          </div>
+
           {/* Compact Stat Pills + Filter Toolbar (Pooja Library style) */}
           <div className="compact-controls-bar">
             <div className="compact-stat-pills">
               <button
                 type="button"
-                className={`compact-stat-pill clickable ${statusFilter === "all" && roleFilter === "all" ? "active-primary" : ""}`}
+                className={`compact-stat-pill clickable ${statusFilter === "all" ? "active-primary" : ""}`}
                 onClick={() => {
                   setStatusFilter("all");
-                  setRoleFilter("all");
                 }}
               >
-                <span className="compact-stat-pill-label">Total</span>
+                <span className="compact-stat-pill-label">
+                  {activeTab === "team" ? "Total Admins" : "Total Users"}
+                </span>
                 <strong className="compact-stat-pill-val">{userStats.total}</strong>
               </button>
 
@@ -192,7 +270,7 @@ const ManageUsers = () => {
                 type="button"
                 className={`compact-stat-pill clickable ${statusFilter === "active" ? "active-success" : ""}`}
                 onClick={() => setStatusFilter((prev) => (prev === "active" ? "all" : "active"))}
-                title="Filter Active Users"
+                title="Filter Active"
               >
                 <MdCheckCircle size={14} color="#059669" />
                 <span className="compact-stat-pill-label">Active</span>
@@ -203,22 +281,11 @@ const ManageUsers = () => {
                 type="button"
                 className={`compact-stat-pill clickable ${statusFilter === "deactive" ? "active-warning" : ""}`}
                 onClick={() => setStatusFilter((prev) => (prev === "deactive" ? "all" : "deactive"))}
-                title="Filter Deactive Users"
+                title="Filter Deactive"
               >
                 <MdCancel size={14} color="#DC2626" />
                 <span className="compact-stat-pill-label">Deactive</span>
                 <strong className="compact-stat-pill-val" style={{ color: "#DC2626" }}>{userStats.deactive}</strong>
-              </button>
-
-              <button
-                type="button"
-                className={`compact-stat-pill clickable ${roleFilter === "admin" ? "active-info" : ""}`}
-                onClick={() => setRoleFilter((prev) => (prev === "admin" ? "all" : "admin"))}
-                title="Filter Admins"
-              >
-                <MdVerified size={14} color="#2563EB" />
-                <span className="compact-stat-pill-label">Admins</span>
-                <strong className="compact-stat-pill-val" style={{ color: "#1D4ED8" }}>{userStats.admins}</strong>
               </button>
             </div>
 
@@ -228,23 +295,16 @@ const ManageUsers = () => {
                 <input
                   type="text"
                   className="compact-search-input"
-                  aria-label="Search users"
-                  placeholder="Search name, email, phone..."
+                  aria-label="Search"
+                  placeholder={
+                    activeTab === "team"
+                      ? "Search admin name, email, phone..."
+                      : "Search user name, email, phone..."
+                  }
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
               </div>
-
-              <select
-                className="compact-filter-select"
-                aria-label="Filter by role"
-                value={roleFilter}
-                onChange={(e) => setRoleFilter(e.target.value)}
-              >
-                <option value="all">All Roles</option>
-                <option value="admin">Admin</option>
-                <option value="user">User</option>
-              </select>
 
               <select
                 className="compact-filter-select"
@@ -257,9 +317,7 @@ const ManageUsers = () => {
                 <option value="deactive">Deactive</option>
               </select>
 
-              {(statusFilter !== "all" ||
-                roleFilter !== "all" ||
-                searchQuery !== "") && (
+              {(statusFilter !== "all" || searchQuery !== "") && (
                 <button
                   type="button"
                   style={{
@@ -273,7 +331,6 @@ const ManageUsers = () => {
                     cursor: "pointer",
                   }}
                   onClick={() => {
-                    setRoleFilter("all");
                     setStatusFilter("all");
                     setSearchQuery("");
                   }}
@@ -284,7 +341,7 @@ const ManageUsers = () => {
             </div>
           </div>
 
-          {/* User List */}
+          {/* User / Team List */}
           {filteredUsers.length === 0 ? (
             <div
               className="glass-panel"
@@ -298,7 +355,11 @@ const ManageUsers = () => {
                 size={44}
                 style={{ color: "var(--border-color)", marginBottom: "0.65rem" }}
               />
-              <h3 style={{ fontSize: "1rem", marginBottom: "0.25rem" }}>No Users Found</h3>
+              <h3 style={{ fontSize: "1rem", marginBottom: "0.25rem" }}>
+                {activeTab === "team"
+                  ? "No Viprasaarthi Team Members Found"
+                  : "No Users Found"}
+              </h3>
               <p style={{ color: "var(--text-secondary)", fontSize: "0.84rem" }}>
                 Try adjusting your search query or filters.
               </p>
@@ -307,7 +368,8 @@ const ManageUsers = () => {
             <div className="clean-table-wrap">
               <div className="clean-table-header">
                 <span className="clean-table-count">
-                  Showing <strong>{filteredUsers.length}</strong> of <strong>{users.length}</strong> users
+                  Showing <strong>{filteredUsers.length}</strong> of <strong>{tabBaseList.length}</strong>{" "}
+                  {activeTab === "team" ? "team members" : "users"}
                 </span>
               </div>
               <table

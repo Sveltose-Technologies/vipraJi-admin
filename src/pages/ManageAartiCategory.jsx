@@ -121,29 +121,31 @@ const ManageAartiCategory = () => {
   return (
     <div className="page-content animate-fade-in" style={{ width: '100%', maxWidth: '100%' }}>
       {/* Top Header */}
-      <div className="top-header" style={{ margin: '-0.95rem -1.25rem 0.9rem -1.25rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+      <div className="top-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <button
             type="button"
             onClick={() => navigate('/manage-aarti')}
-            className="btn-outline-action"
-            style={{ padding: '0.35rem 0.65rem' }}
+            className="exec-back-btn"
           >
-            <MdArrowBack size={16} /> Back to Aarti
+            <span className="exec-back-btn-icon">
+              <MdArrowBack size={14} />
+            </span>
+            <span>Back to Aarti</span>
           </button>
           <div>
             <h1 className="header-title" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
               <MdMusicNote size={20} />
-              Aarti Categories & Nested Subcategories
+              Aarti Categories &amp; Nested Subcategories
             </h1>
-            <p style={{ margin: '0.15rem 0 0 0', fontSize: '0.78rem', color: '#64748b' }}>
+            <p style={{ margin: '0.15rem 0 0 0', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
               Manage parent categories and configure multi-level nested subcategories (up to 4 levels).
             </p>
           </div>
         </div>
 
         {/* Tab Switcher in Header */}
-        <div style={{ display: 'inline-flex', border: '1px solid #cbd5e1', borderRadius: '8px', overflow: 'hidden' }}>
+        <div className="view-toggle-group" style={{ overflow: 'hidden' }}>
           <button
             type="button"
             className={`view-toggle-btn ${activeTab === 'categories' ? 'active' : ''}`}
@@ -232,7 +234,6 @@ const ManageAartiCategory = () => {
                             padding: '0.2rem 0.6rem',
                             fontSize: '0.74rem',
                             borderRadius: '9999px',
-                            background: '#f8fafc',
                           }}
                           onClick={() => handleTabChange('subcategories')}
                           title="View subcategories for this category"

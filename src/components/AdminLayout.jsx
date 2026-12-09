@@ -1,20 +1,37 @@
 import React, { useState, useEffect } from 'react';
 import Sidebar from './Sidebar';
 import Header from './Header';
-import { Outlet, useLocation } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { MdLock } from 'react-icons/md';
+import { usePermissions } from '../contexts/PermissionsContext';
 
 const AdminLayout = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
+  const {
+    canAccessRoute,
+    firstAllowedRoute,
+    refreshCurrentUser,
+    getSectionForPath,
+    hasPermission,
+  } = usePermissions();
 
   const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
 
-  // Close sidebar on route change for mobile
+  // Sync user role on mount & close mobile sidebar on route change
   useEffect(() => {
+    refreshCurrentUser();
     if (window.innerWidth <= 1024) {
       setIsSidebarOpen(false);
     }
-  }, [location.pathname]);
+  }, [location.pathname, refreshCurrentUser]);
+
+  const allowed = canAccessRoute(location.pathname);
+  const activeSection = getSectionForPath(location.pathname);
+  const canCreate = activeSection ? hasPermission(activeSection.key, 'create') : true;
+  const canEdit = activeSection ? hasPermission(activeSection.key, 'edit') : true;
+  const canDelete = activeSection ? hasPermission(activeSection.key, 'delete') : true;
 
   return (
     <div className="admin-layout">
@@ -22,8 +39,38 @@ const AdminLayout = () => {
       <Sidebar isOpen={isSidebarOpen} toggleSidebar={toggleSidebar} />
       <div className="main-content">
         <Header toggleSidebar={toggleSidebar} />
-        <main className="page-content">
-          <Outlet />
+        <main
+          className="page-content"
+          data-rbac-create={canCreate ? 'true' : 'false'}
+          data-rbac-edit={canEdit ? 'true' : 'false'}
+          data-rbac-delete={canDelete ? 'true' : 'false'}
+        >
+          {allowed ? (
+            <Outlet />
+          ) : (
+            <div
+              className="glass-panel animate-fade-in"
+              style={{
+                maxWidth: 480,
+                margin: '3rem auto',
+                padding: '2.25rem',
+                textAlign: 'center',
+              }}
+            >
+              <MdLock size={46} color="var(--error-color)" style={{ marginBottom: '0.75rem' }} />
+              <h2 style={{ marginBottom: '0.35rem' }}>Access Restricted</h2>
+              <p style={{ color: 'var(--text-secondary)', fontSize: '0.86rem', marginBottom: '1.2rem' }}>
+                You do not have permission to view this section. Please contact your Administrator.
+              </p>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => navigate(firstAllowedRoute)}
+              >
+                Go to Permitted Section
+              </button>
+            </div>
+          )}
         </main>
       </div>
     </div>

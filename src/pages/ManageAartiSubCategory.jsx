@@ -1702,7 +1702,7 @@ const ManageAartiSubCategory = ({ embedded = false, onBack }) => {
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.75rem' }}>
                 <button
                   type="button"
-                  className="btn-outline-action"
+                  className="btn btn-outline"
                   onClick={closeModal}
                   disabled={createMutation.isPending || updateMutation.isPending}
                 >
@@ -1767,7 +1767,7 @@ const ManageAartiSubCategory = ({ embedded = false, onBack }) => {
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '1.25rem' }}>
                 <button
                   type="button"
-                  className="btn-outline-action"
+                  className="btn btn-outline"
                   onClick={() => setDeleteWarningNode(null)}
                 >
                   Cancel

@@ -17,14 +17,110 @@ import {
   MdSelfImprovement,
   MdWavingHand,
   MdLocalFireDepartment,
+  MdAdminPanelSettings,
+  MdCollections,
+  MdAutoAwesome,
+  MdLocalFlorist,
+  MdVolunteerActivism,
 } from "react-icons/md";
+import { usePermissions } from "../contexts/PermissionsContext";
 
 const Sidebar = ({ isOpen, toggleSidebar }) => {
+  const { hasPermission, isAdmin } = usePermissions();
+
   const handleNavClick = () => {
     if (window.innerWidth <= 1024 && isOpen) {
       toggleSidebar();
     }
   };
+
+  const renderLink = (sectionKey, to, title, icon, label) => {
+    if (sectionKey !== "roles_permissions" && !hasPermission(sectionKey, "view")) {
+      return null;
+    }
+    return (
+      <NavLink
+        key={to}
+        to={to}
+        title={title}
+        onClick={handleNavClick}
+        className={({ isActive }) =>
+          isActive ? "sidebar-link active" : "sidebar-link"
+        }
+      >
+        <span className="sidebar-icon">{icon}</span>
+        <span className="sidebar-label">{label}</span>
+      </NavLink>
+    );
+  };
+
+  const sections = [
+    {
+      title: "Main",
+      links: [
+        renderLink("dashboard", "/dashboard", "Dashboard", <MdDashboard size={18} />, "Dashboard"),
+        renderLink("users", "/manage-users", "Manage Users", <MdPerson size={18} />, "Manage Users"),
+        renderLink("notifications", "/manage-notifications", "Notifications", <MdNotificationsActive size={18} />, "Notifications"),
+      ],
+    },
+    {
+      title: "Pooja & Content",
+      links: [
+        renderLink("welcome_screen", "/manage-welcome-screen", "Welcome Screen", <MdWavingHand size={18} />, "Welcome Screen"),
+        renderLink("spiritual_cards", "/manage-spiritual-cards", "Spiritual Cards", <MdSelfImprovement size={18} />, "Spiritual Cards"),
+        renderLink("pooja", "/manage-pooja", "Manage Pooja", <MdLibraryBooks size={18} />, "Manage Pooja"),
+        renderLink("pooja_samagri", "/manage-pooja-samagri", "Pooja Samagri", <MdShoppingBasket size={18} />, "Pooja Samagri"),
+        renderLink("havan", "/manage-havan", "Manage Hawan", <MdLocalFireDepartment size={18} />, "Manage Hawan"),
+        renderLink("stotram", "/manage-stotram", "Manage Stotram", <MdMenuBook size={18} />, "Manage Stotram"),
+        renderLink("aarti", "/manage-aarti", "Manage Aarti", <MdMusicNote size={18} />, "Manage Aarti"),
+        renderLink("mandalam", "/manage-mandalam", "Manage Mandalam", <MdCollections size={18} />, "Manage Mandalam"),
+        renderLink("sankalp", "/manage-sankalp", "Manage Sankalp", <MdAutoAwesome size={18} />, "Manage Sankalp"),
+        renderLink("pushpanjali", "/manage-pushpanjali", "Manage Pushpanjali", <MdLocalFlorist size={18} />, "Manage Pushpanjali"),
+        renderLink("prathna", "/manage-prathna", "Manage Prathna", <MdVolunteerActivism size={18} />, "Manage Prathna"),
+      ],
+    },
+    {
+      title: "Yajman",
+      links: [
+        renderLink("yajman", "/manage-yajman", "Manage Yajman", <MdGroup size={18} />, "Manage Yajman"),
+      ],
+    },
+    {
+      title: "Community",
+      links: [
+        renderLink("community", "/manage-community", "Manage Community", <MdForum size={18} />, "Manage Community"),
+      ],
+    },
+    {
+      title: "Subscriptions & Billing",
+      links: [
+        renderLink("subscriptions", "/manage-subscriptions", "Manage Subscriptions", <MdCardMembership size={18} />, "Manage Subscriptions"),
+      ],
+    },
+    {
+      title: "System & Settings",
+      links: [
+        renderLink("support_tickets", "/manage-support-tickets", "Support Tickets", <MdConfirmationNumber size={18} />, "Support Tickets"),
+        renderLink("profile", "/update-profile", "Update Profile", <MdManageAccounts size={18} />, "Update Profile"),
+      ],
+    },
+    ...(isAdmin
+      ? [
+          {
+            title: "Access Control",
+            links: [
+              renderLink(
+                "roles_permissions",
+                "/roles-permissions",
+                "Roles & Permissions",
+                <MdAdminPanelSettings size={18} />,
+                "Roles & Permissions"
+              ),
+            ],
+          },
+        ]
+      : []),
+  ];
 
   return (
     <aside className={`sidebar ${isOpen ? "open" : ""}`} aria-label="Main navigation">
@@ -68,194 +164,16 @@ const Sidebar = ({ isOpen, toggleSidebar }) => {
       </div>
 
       <nav className="sidebar-nav">
-        <div className="sidebar-section">
-          <div className="sidebar-section-title">Main</div>
-          <NavLink
-            to="/dashboard"
-            title="Dashboard"
-            onClick={handleNavClick}
-            className={({ isActive }) =>
-              isActive ? "sidebar-link active" : "sidebar-link"
-            }
-          >
-            <span className="sidebar-icon"><MdDashboard size={18} /></span>
-            <span className="sidebar-label">Dashboard</span>
-          </NavLink>
-          <NavLink
-            to="/manage-users"
-            title="Manage Users"
-            onClick={handleNavClick}
-            className={({ isActive }) =>
-              isActive ? "sidebar-link active" : "sidebar-link"
-            }
-          >
-            <span className="sidebar-icon"><MdPerson size={18} /></span>
-            <span className="sidebar-label">Manage Users</span>
-          </NavLink>
-          <NavLink
-            to="/manage-notifications"
-            title="Notifications"
-            onClick={handleNavClick}
-            className={({ isActive }) =>
-              isActive ? "sidebar-link active" : "sidebar-link"
-            }
-          >
-            <span className="sidebar-icon"><MdNotificationsActive size={18} /></span>
-            <span className="sidebar-label">Notifications</span>
-          </NavLink>
-        </div>
-
-        <div className="sidebar-section">
-          <div className="sidebar-section-title">Pooja & Content</div>
-          <NavLink
-            to="/manage-welcome-screen"
-            title="Welcome Screen"
-            onClick={handleNavClick}
-            className={({ isActive }) =>
-              isActive ? "sidebar-link active" : "sidebar-link"
-            }
-          >
-            <span className="sidebar-icon"><MdWavingHand size={18} /></span>
-            <span className="sidebar-label">Welcome Screen</span>
-          </NavLink>
-          <NavLink
-            to="/manage-spiritual-cards"
-            title="Spiritual Cards"
-            onClick={handleNavClick}
-            className={({ isActive }) =>
-              isActive ? "sidebar-link active" : "sidebar-link"
-            }
-          >
-            <span className="sidebar-icon"><MdSelfImprovement size={18} /></span>
-            <span className="sidebar-label">Spiritual Cards</span>
-          </NavLink>
-          <NavLink
-            to="/manage-pooja"
-            title="Manage Pooja"
-            onClick={handleNavClick}
-            className={({ isActive }) =>
-              isActive ? "sidebar-link active" : "sidebar-link"
-            }
-          >
-            <span className="sidebar-icon"><MdLibraryBooks size={18} /></span>
-            <span className="sidebar-label">Manage Pooja</span>
-          </NavLink>
-          <NavLink
-            to="/manage-pooja-samagri"
-            title="Pooja Samagri"
-            onClick={handleNavClick}
-            className={({ isActive }) =>
-              isActive ? "sidebar-link active" : "sidebar-link"
-            }
-          >
-            <span className="sidebar-icon"><MdShoppingBasket size={18} /></span>
-            <span className="sidebar-label">Pooja Samagri</span>
-          </NavLink>
-          <NavLink
-            to="/manage-havan"
-            title="Manage Hawan"
-            onClick={handleNavClick}
-            className={({ isActive }) =>
-              isActive ? "sidebar-link active" : "sidebar-link"
-            }
-          >
-            <span className="sidebar-icon"><MdLocalFireDepartment size={18} /></span>
-            <span className="sidebar-label">Manage Hawan</span>
-          </NavLink>
-          <NavLink
-            to="/manage-stotram"
-            title="Manage Stotram"
-            onClick={handleNavClick}
-            className={({ isActive }) =>
-              isActive ? "sidebar-link active" : "sidebar-link"
-            }
-          >
-            <span className="sidebar-icon"><MdMenuBook size={18} /></span>
-            <span className="sidebar-label">Manage Stotram</span>
-          </NavLink>
-          <NavLink
-            to="/manage-aarti"
-            title="Manage Aarti"
-            onClick={handleNavClick}
-            className={({ isActive }) =>
-              isActive ? "sidebar-link active" : "sidebar-link"
-            }
-          >
-            <span className="sidebar-icon"><MdMusicNote size={18} /></span>
-            <span className="sidebar-label">Manage Aarti</span>
-          </NavLink>
-        </div>
-
-        <div className="sidebar-section">
-          <div className="sidebar-section-title">Yajman</div>
-          <NavLink
-            to="/manage-yajman"
-            title="Manage Yajman"
-            onClick={handleNavClick}
-            className={({ isActive }) =>
-              isActive ? "sidebar-link active" : "sidebar-link"
-            }
-          >
-            <span className="sidebar-icon"><MdGroup size={18} /></span>
-            <span className="sidebar-label">Manage Yajman</span>
-          </NavLink>
-        </div>
-
-        <div className="sidebar-section">
-          <div className="sidebar-section-title">Community</div>
-          <NavLink
-            to="/manage-community"
-            title="Manage Community"
-            onClick={handleNavClick}
-            className={({ isActive }) =>
-              isActive ? "sidebar-link active" : "sidebar-link"
-            }
-          >
-            <span className="sidebar-icon"><MdForum size={18} /></span>
-            <span className="sidebar-label">Manage Community</span>
-          </NavLink>
-        </div>
-
-        <div className="sidebar-section">
-          <div className="sidebar-section-title">Subscriptions & Billing</div>
-          <NavLink
-            to="/manage-subscriptions"
-            title="Manage Subscriptions"
-            onClick={handleNavClick}
-            className={({ isActive }) =>
-              isActive ? "sidebar-link active" : "sidebar-link"
-            }
-          >
-            <span className="sidebar-icon"><MdCardMembership size={18} /></span>
-            <span className="sidebar-label">Manage Subscriptions</span>
-          </NavLink>
-        </div>
-
-        <div className="sidebar-section">
-          <div className="sidebar-section-title">System & Settings</div>
-          <NavLink
-            to="/manage-support-tickets"
-            title="Support Tickets"
-            onClick={handleNavClick}
-            className={({ isActive }) =>
-              isActive ? "sidebar-link active" : "sidebar-link"
-            }
-          >
-            <span className="sidebar-icon"><MdConfirmationNumber size={18} /></span>
-            <span className="sidebar-label">Support Tickets</span>
-          </NavLink>
-          <NavLink
-            to="/update-profile"
-            title="Update Profile"
-            onClick={handleNavClick}
-            className={({ isActive }) =>
-              isActive ? "sidebar-link active" : "sidebar-link"
-            }
-          >
-            <span className="sidebar-icon"><MdManageAccounts size={18} /></span>
-            <span className="sidebar-label">Update Profile</span>
-          </NavLink>
-        </div>
+        {sections.map((section) => {
+          const visibleLinks = section.links.filter(Boolean);
+          if (visibleLinks.length === 0) return null;
+          return (
+            <div key={section.title} className="sidebar-section">
+              <div className="sidebar-section-title">{section.title}</div>
+              {visibleLinks}
+            </div>
+          );
+        })}
       </nav>
     </aside>
   );

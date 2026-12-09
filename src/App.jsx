@@ -39,6 +39,12 @@ import ManageSpiritualCards from "./pages/ManageSpiritualCards";
 import ManageWelcomeScreen from "./pages/ManageWelcomeScreen";
 import AdminLayout from "./components/AdminLayout";
 import { ThemeProvider } from "./contexts/ThemeContext";
+import { PermissionsProvider } from "./contexts/PermissionsContext";
+import ManageRolesPermissions from "./pages/ManageRolesPermissions";
+import ManageMandalam from "./pages/ManageMandalam";
+import ManageSankalp from "./pages/ManageSankalp";
+import ManagePushpanjali from "./pages/ManagePushpanjali";
+import ManagePrathna from "./pages/ManagePrathna";
 import {
   createTermAndCondition,
   deleteTermAndCondition,
@@ -81,7 +87,8 @@ const queryClient = new QueryClient();
 function App() {
   return (
     <ThemeProvider>
-      <QueryClientProvider client={queryClient}>
+      <PermissionsProvider>
+        <QueryClientProvider client={queryClient}>
       <Toaster position="top-right" />
       <Router>
         <Routes>
@@ -164,6 +171,10 @@ function App() {
               path="/manage-aarti-sub-categories"
               element={<ManageAartiSubCategory />}
             />
+            <Route path="/manage-mandalam" element={<ManageMandalam />} />
+            <Route path="/manage-sankalp" element={<ManageSankalp />} />
+            <Route path="/manage-pushpanjali" element={<ManagePushpanjali />} />
+            <Route path="/manage-prathna" element={<ManagePrathna />} />
             <Route path="/manage-yajman" element={<ManageYajman />} />
             <Route
               path="/manage-yajman-categories"
@@ -194,6 +205,7 @@ function App() {
               element={<ManageLegalContent config={privacyPolicyConfig} />}
             />
             <Route path="/update-profile" element={<UpdateProfile />} />
+            <Route path="/roles-permissions" element={<ManageRolesPermissions />} />
             <Route
               path="/settings"
               element={
@@ -207,6 +219,7 @@ function App() {
         </Routes>
       </Router>
     </QueryClientProvider>
+    </PermissionsProvider>
     </ThemeProvider>
   );
 }
