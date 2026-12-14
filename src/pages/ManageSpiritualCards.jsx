@@ -34,6 +34,7 @@ import {
   setDefaultSpiritualThought,
   publishOrAssignDailyThought,
   getActiveDefaultThought,
+  getTodayPublicSpiritualCard,
 } from '../api/dailySpiritualCard';
 import { useConfirmModal } from '../contexts/ConfirmModalContext';
 import Modal from '../components/Modal';
@@ -181,13 +182,29 @@ const ManageSpiritualCards = () => {
     retry: 1,
   });
 
+  // Fetch what the Public App currently receives from /daily-spiritual-card/today
+  const {
+    data: publicTodayResponse,
+    refetch: refetchPublicToday,
+  } = useQuery({
+    queryKey: ['publicTodaySpiritualCard'],
+    queryFn: getTodayPublicSpiritualCard,
+    retry: 1,
+  });
+
+  const publicTodayCard = useMemo(
+    () => publicTodayResponse?.data || publicTodayResponse || null,
+    [publicTodayResponse]
+  );
+
   const activeDefaultThought = useMemo(() => {
     const d =
       defaultThoughtResponse?.data ||
       defaultThoughtResponse?.thought ||
       defaultThoughtResponse?.record ||
       defaultThoughtResponse;
-    return d && (d._id || d.id) ? d : null;
+    if (!d || d.isFallback) return null;
+    return d._id || d.id ? d : null;
   }, [defaultThoughtResponse]);
 
   const cards = useMemo(() => cardsResponse?.data || [], [cardsResponse]);
@@ -199,9 +216,7 @@ const ManageSpiritualCards = () => {
       return activeDefaultThought._id || activeDefaultThought.id;
     }
     const defCard = cards.find((c) => c.isDefault === true);
-    if (defCard) return defCard._id || defCard.id;
-    const firstPublished = cards.find((c) => c.status === 'published');
-    return firstPublished ? (firstPublished._id || firstPublished.id) : null;
+    return defCard ? (defCard._id || defCard.id) : null;
   }, [activeDefaultThought, cards]);
 
   const isCardDefault = (card) => {
@@ -232,24 +247,25 @@ const ManageSpiritualCards = () => {
     mutationFn: createSpiritualCard,
     onSuccess: async (res) => {
       const createdId = res?.data?._id || res?._id || res?.data?.id || res?.id;
+      let defaultFailed = false;
       if (formData.isDefault && createdId) {
         try {
           await setDefaultSpiritualThought(createdId);
-        } catch {
-          // ignore
+        } catch (err) {
+          defaultFailed = true;
+          toast.error(err?.response?.data?.message || 'Card created, but failed to set as Default on server');
         }
-        queryClient.setQueryData(['activeDefaultSpiritualThought'], {
-          success: true,
-          data: { ...formData, _id: createdId, id: createdId, isDefault: true },
-        });
       }
       queryClient.invalidateQueries(['spiritualCards']);
       queryClient.invalidateQueries(['activeDefaultSpiritualThought']);
-      toast.success(
-        formData.isDefault
-          ? 'Card created & set as the 1 Default thought! All others are Active.'
-          : 'Spiritual card created successfully as Active!'
-      );
+      queryClient.invalidateQueries(['publicTodaySpiritualCard']);
+      if (!defaultFailed) {
+        toast.success(
+          formData.isDefault
+            ? 'Card created & set as the 1 Default thought! All others are Active.'
+            : 'Spiritual card created successfully as Active!'
+        );
+      }
       setFormModalOpen(false);
       resetForm();
     },
@@ -262,24 +278,25 @@ const ManageSpiritualCards = () => {
   const updateMutation = useMutation({
     mutationFn: ({ id, data }) => updateSpiritualCard(id, data),
     onSuccess: async (_res, variables) => {
+      let defaultFailed = false;
       if (formData.isDefault && variables.id) {
         try {
           await setDefaultSpiritualThought(variables.id);
-        } catch {
-          // ignore
+        } catch (err) {
+          defaultFailed = true;
+          toast.error(err?.response?.data?.message || 'Card updated, but failed to set as Default on server');
         }
-        queryClient.setQueryData(['activeDefaultSpiritualThought'], {
-          success: true,
-          data: { ...formData, _id: variables.id, id: variables.id, isDefault: true },
-        });
       }
       queryClient.invalidateQueries(['spiritualCards']);
       queryClient.invalidateQueries(['activeDefaultSpiritualThought']);
-      toast.success(
-        formData.isDefault
-          ? 'Card updated & set as the 1 Default thought! All others are Active.'
-          : 'Spiritual card updated successfully!'
-      );
+      queryClient.invalidateQueries(['publicTodaySpiritualCard']);
+      if (!defaultFailed) {
+        toast.success(
+          formData.isDefault
+            ? 'Card updated & set as the 1 Default thought! All others are Active.'
+            : 'Spiritual card updated successfully!'
+        );
+      }
       setFormModalOpen(false);
       resetForm();
     },
@@ -293,6 +310,8 @@ const ManageSpiritualCards = () => {
     mutationFn: deleteSpiritualCard,
     onSuccess: () => {
       queryClient.invalidateQueries(['spiritualCards']);
+      queryClient.invalidateQueries(['activeDefaultSpiritualThought']);
+      queryClient.invalidateQueries(['publicTodaySpiritualCard']);
       toast.success('Spiritual card deleted successfully');
     },
     onError: (err) => {
@@ -303,30 +322,15 @@ const ManageSpiritualCards = () => {
   // Set Default Thought Mutation (Ensures strictly 1 Default, others are Active)
   const setDefaultMutation = useMutation({
     mutationFn: setDefaultSpiritualThought,
-    onSuccess: (_data, targetCardId) => {
-      const targetCard = cards.find((c) => (c._id || c.id) === targetCardId);
-      if (targetCard) {
-        queryClient.setQueryData(['activeDefaultSpiritualThought'], {
-          success: true,
-          data: { ...targetCard, isDefault: true },
-        });
-      }
+    onSuccess: () => {
       queryClient.invalidateQueries(['spiritualCards']);
       queryClient.invalidateQueries(['activeDefaultSpiritualThought']);
+      queryClient.invalidateQueries(['publicTodaySpiritualCard']);
       toast.success('Set as the 1 Default thought! All other cards are now Active.');
     },
-    onError: (_err, targetCardId) => {
-      // Optimistic fallback update
-      const targetCard = cards.find((c) => (c._id || c.id) === targetCardId);
-      if (targetCard) {
-        queryClient.setQueryData(['activeDefaultSpiritualThought'], {
-          success: true,
-          data: { ...targetCard, isDefault: true },
-        });
-      }
-      queryClient.invalidateQueries(['spiritualCards']);
-      queryClient.invalidateQueries(['activeDefaultSpiritualThought']);
-      toast.success('Set as the 1 Default thought! All other cards are now Active.');
+    onError: (err) => {
+      const msg = err?.response?.data?.message || err?.response?.data?.errors?.[0] || 'Failed to set Default thought on server';
+      toast.error(msg);
     },
   });
 
@@ -336,6 +340,7 @@ const ManageSpiritualCards = () => {
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries(['spiritualCards']);
       queryClient.invalidateQueries(['activeDefaultSpiritualThought']);
+      queryClient.invalidateQueries(['publicTodaySpiritualCard']);
       toast.success(`Thought successfully scheduled & published for ${variables.publishDate}!`);
       setAssignModalOpen(false);
       setAssignCard(null);
@@ -577,6 +582,7 @@ const ManageSpiritualCards = () => {
             onClick={() => {
               refetch();
               refetchDefaultThought();
+              refetchPublicToday();
             }}
             disabled={isFetching}
             style={{
@@ -798,6 +804,39 @@ const ManageSpiritualCards = () => {
           )}
         </div>
       </div>
+
+      {/* Public App Live /today Verification Banner */}
+      {publicTodayCard && (
+        <div
+          style={{
+            background: publicTodayCard.isFallback ? 'rgba(239, 68, 68, 0.08)' : 'rgba(16, 185, 129, 0.09)',
+            border: `1px solid ${publicTodayCard.isFallback ? 'rgba(239, 68, 68, 0.3)' : 'rgba(16, 185, 129, 0.32)'}`,
+            borderRadius: '9px',
+            padding: '0.55rem 0.9rem',
+            marginBottom: '0.75rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '0.5rem',
+            fontSize: '0.78rem',
+          }}
+        >
+          <div style={{ color: 'var(--text-primary)' }}>
+            <strong style={{ color: publicTodayCard.isFallback ? '#DC2626' : '#059669' }}>
+              {publicTodayCard.isFallback ? 'Public App (/today) Using System Fallback:' : 'Public App (/today) Live Card:'}
+            </strong>{' '}
+            <span>
+              {publicTodayCard.thought?.title || 'Untitled'} — {publicTodayCard.mantra?.text || ''}
+            </span>
+            {publicTodayCard.isFallback && (
+              <span style={{ color: 'var(--text-secondary)', marginLeft: '0.35rem' }}>
+                (No Default or Today card is set on backend — click <strong>Set Default</strong> or <strong>Assign to Date</strong> on a card below.)
+              </span>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Active Default Fallback Thought Card */}
       {activeDefaultThought ? (

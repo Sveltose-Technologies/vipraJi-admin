@@ -76,3 +76,11 @@ export const getActiveDefaultThought = async () => {
   const response = await apiClient.get('/daily-spiritual-card/admin/default');
   return response.data;
 };
+
+/**
+ * Get Today's Public Spiritual Card (same endpoint used by the public app)
+ */
+export const getTodayPublicSpiritualCard = async () => {
+  const response = await apiClient.get('/daily-spiritual-card/today');
+  return response.data;
+};
