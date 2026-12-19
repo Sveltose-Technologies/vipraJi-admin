@@ -960,7 +960,8 @@ const ManagePooja = () => {
               </button>
             </div>
 
-            <form className="modal-body" onSubmit={handleSave} style={{ padding: '0.95rem 1.15rem' }}>
+            <form onSubmit={handleSave}>
+              <div className="modal-body" style={{ padding: '0.95rem 1.15rem' }}>
               {/* Row 1: Category & SubCategory */}
               <div className="form-grid-2">
                 <div className="input-group">
@@ -1260,13 +1261,14 @@ const ManagePooja = () => {
                   </div>
                 </label>
               </div>
+              </div>
 
-              {/* Submit Footer */}
-              <div className="modal-footer-actions">
-                <button type="button" onClick={closeFormModal} className="btn-outline-action" disabled={isSaving}>
+              {/* Pinned Submit Footer */}
+              <div className="modal-footer">
+                <button type="button" onClick={closeFormModal} className="btn btn-outline" disabled={isSaving}>
                   Cancel
                 </button>
-                <button type="submit" className="btn-primary-action" disabled={isSaving}>
+                <button type="submit" className="btn btn-primary" disabled={isSaving}>
                   <MdSave size={18} />
                   <span>{isSaving ? 'Saving...' : editingId ? 'Update Pooja' : 'Create Pooja'}</span>
                 </button>
@@ -1356,23 +1358,23 @@ const ManagePooja = () => {
                   </a>
                 </div>
               )}
+            </div>
 
-              <div className="modal-footer-actions">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = viewedPooja;
-                    setViewingId(null);
-                    openEditModal(target);
-                  }}
-                  className="btn-outline-action"
-                >
-                  <MdEdit size={16} /> Edit This Pooja
-                </button>
-                <button type="button" onClick={() => setViewingId(null)} className="btn-primary-action">
-                  Close
-                </button>
-              </div>
+            <div className="modal-footer">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = viewedPooja;
+                  setViewingId(null);
+                  openEditModal(target);
+                }}
+                className="btn btn-outline"
+              >
+                <MdEdit size={16} /> Edit This Pooja
+              </button>
+              <button type="button" onClick={() => setViewingId(null)} className="btn btn-primary">
+                Close
+              </button>
             </div>
           </div>
         </div>

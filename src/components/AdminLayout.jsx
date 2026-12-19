@@ -7,6 +7,13 @@ import { usePermissions } from '../contexts/PermissionsContext';
 
 const AdminLayout = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isSidebarPinned, setIsSidebarPinned] = useState(() => {
+    try {
+      return localStorage.getItem('sidebar_pinned') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const location = useLocation();
   const navigate = useNavigate();
   const {
@@ -17,7 +24,18 @@ const AdminLayout = () => {
     hasPermission,
   } = usePermissions();
 
-  const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
+  const toggleSidebar = () => setIsSidebarOpen((prev) => !prev);
+  const togglePin = () => {
+    setIsSidebarPinned((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('sidebar_pinned', String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
 
   // Sync user role on mount & close mobile sidebar on route change
   useEffect(() => {
@@ -34,11 +52,16 @@ const AdminLayout = () => {
   const canDelete = activeSection ? hasPermission(activeSection.key, 'delete') : true;
 
   return (
-    <div className="admin-layout">
+    <div className={`admin-layout ${isSidebarPinned ? 'sidebar-pinned' : ''}`}>
       {isSidebarOpen && <div className="sidebar-overlay" onClick={toggleSidebar}></div>}
-      <Sidebar isOpen={isSidebarOpen} toggleSidebar={toggleSidebar} />
+      <Sidebar
+        isOpen={isSidebarOpen}
+        toggleSidebar={toggleSidebar}
+        isPinned={isSidebarPinned}
+        togglePin={togglePin}
+      />
       <div className="main-content">
-        <Header toggleSidebar={toggleSidebar} />
+        <Header toggleSidebar={toggleSidebar} isPinned={isSidebarPinned} togglePin={togglePin} />
         <main
           className="page-content"
           data-rbac-create={canCreate ? 'true' : 'false'}

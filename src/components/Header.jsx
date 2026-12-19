@@ -56,6 +56,7 @@ const Header = ({ toggleSidebar }) => {
     
     const routeTitles = {
       '/manage-users': 'Users',
+      '/viprasaarthi-team': 'Viprasaarthi Team',
       '/manage-notifications': 'Notifications',
       '/manage-community': 'Community',
       '/manage-pooja': 'Pooja',

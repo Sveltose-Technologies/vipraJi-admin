@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { NavLink } from "react-router-dom";
 import {
   MdDashboard,
@@ -22,11 +22,39 @@ import {
   MdAutoAwesome,
   MdLocalFlorist,
   MdVolunteerActivism,
+  MdVerifiedUser,
+  MdPushPin,
 } from "react-icons/md";
 import { usePermissions } from "../contexts/PermissionsContext";
 
-const Sidebar = ({ isOpen, toggleSidebar }) => {
+const Sidebar = ({ isOpen, toggleSidebar, isPinned, togglePin }) => {
   const { hasPermission, isAdmin } = usePermissions();
+  const [isHovered, setIsHovered] = useState(false);
+  const closeTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
+  const handleMouseEnter = () => {
+    if (window.innerWidth <= 1024) return;
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setIsHovered(true);
+  };
+
+  const handleMouseLeave = () => {
+    if (window.innerWidth <= 1024) return;
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    // Grace delay so moving cursor slightly doesn't snap the sidebar shut before clicking
+    closeTimerRef.current = setTimeout(() => {
+      setIsHovered(false);
+    }, 280);
+  };
 
   const handleNavClick = () => {
     if (window.innerWidth <= 1024 && isOpen) {
@@ -60,6 +88,7 @@ const Sidebar = ({ isOpen, toggleSidebar }) => {
       links: [
         renderLink("dashboard", "/dashboard", "Dashboard", <MdDashboard size={18} />, "Dashboard"),
         renderLink("users", "/manage-users", "Manage Users", <MdPerson size={18} />, "Manage Users"),
+        renderLink("viprasaarthi_team", "/viprasaarthi-team", "Viprasaarthi Team", <MdVerifiedUser size={18} />, "Viprasaarthi Team"),
         renderLink("notifications", "/manage-notifications", "Notifications", <MdNotificationsActive size={18} />, "Notifications"),
       ],
     },
@@ -122,8 +151,15 @@ const Sidebar = ({ isOpen, toggleSidebar }) => {
       : []),
   ];
 
+  const isExpanded = isOpen || isPinned || isHovered;
+
   return (
-    <aside className={`sidebar ${isOpen ? "open" : ""}`} aria-label="Main navigation">
+    <aside
+      className={`sidebar ${isOpen ? "open" : ""} ${isExpanded ? "expanded" : ""}`}
+      aria-label="Main navigation"
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+    >
       <div className="sidebar-header">
         <div className="sidebar-brand-mark">
           <img
@@ -145,6 +181,15 @@ const Sidebar = ({ isOpen, toggleSidebar }) => {
             }}
           />
         </div>
+        <button
+          type="button"
+          className={`sidebar-pin-btn desktop-only ${isPinned ? "pinned" : ""}`}
+          onClick={togglePin}
+          title={isPinned ? "Unpin Sidebar (Auto-collapse)" : "Pin Sidebar Open"}
+          aria-label={isPinned ? "Unpin Sidebar" : "Pin Sidebar"}
+        >
+          <MdPushPin size={15} />
+        </button>
         <button
           type="button"
           className="sidebar-close-btn mobile-only"

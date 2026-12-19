@@ -300,20 +300,22 @@ const ManageAartiCategory = () => {
                 <MdClose size={20} />
               </button>
             </div>
-            <form className="modal-body" onSubmit={handleSaveCategory}>
-              <div className="input-group">
-                <label className="input-label">Category Name *</label>
-                <input
-                  type="text"
-                  name="categoryName"
-                  className="input-field"
-                  defaultValue={catModal.data?.categoryName || ''}
-                  required
-                  placeholder="e.g. Ganesh Aarti, Shiva Aarti"
-                  autoFocus
-                />
+            <form onSubmit={handleSaveCategory}>
+              <div className="modal-body">
+                <div className="input-group">
+                  <label className="input-label">Category Name *</label>
+                  <input
+                    type="text"
+                    name="categoryName"
+                    className="input-field"
+                    defaultValue={catModal.data?.categoryName || ''}
+                    required
+                    placeholder="e.g. Ganesh Aarti, Shiva Aarti"
+                    autoFocus
+                  />
+                </div>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.5rem' }}>
+              <div className="modal-footer">
                 <button
                   type="button"
                   className="btn btn-outline"

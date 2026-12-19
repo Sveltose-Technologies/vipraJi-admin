@@ -103,7 +103,8 @@ function App() {
           {/* Admin Routes wrapped in Layout */}
           <Route element={<AdminLayout />}>
             <Route path="/dashboard" element={<Dashboard />} />
-            <Route path="/manage-users" element={<ManageUsers />} />
+            <Route path="/manage-users" element={<ManageUsers forcedTab="users" />} />
+            <Route path="/viprasaarthi-team" element={<ManageUsers forcedTab="team" />} />
             <Route path="/manage-notifications" element={<ManageNotifications />} />
             <Route
               path="/manage-community"

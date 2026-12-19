@@ -733,7 +733,7 @@ const Dashboard = () => {
             </div>
           </div>
           <div className="dash-list-rows">
-            <Link to="/manage-users" className="dash-info-row">
+            <Link to="/viprasaarthi-team" className="dash-info-row">
               <span><MdVerified size={14} color="#D97706" /> Viprasaarthi Team</span>
               <span className="dash-pill-count">{analytics.adminCount} Admins</span>
             </Link>

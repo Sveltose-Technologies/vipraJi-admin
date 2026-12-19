@@ -301,19 +301,21 @@ const ManagePoojaCategory = () => {
                 <MdClose size={20} />
               </button>
             </div>
-            <form className="modal-body" onSubmit={handleSaveCategory}>
-              <div className="input-group">
-                <label className="input-label">Category Name</label>
-                <input
-                  type="text"
-                  name="categoryName"
-                  className="input-field"
-                  placeholder="e.g. Daily Pooja, Special Havan..."
-                  defaultValue={catModal.data?.categoryName || ''}
-                  required
-                />
+            <form onSubmit={handleSaveCategory}>
+              <div className="modal-body">
+                <div className="input-group">
+                  <label className="input-label">Category Name</label>
+                  <input
+                    type="text"
+                    name="categoryName"
+                    className="input-field"
+                    placeholder="e.g. Daily Pooja, Special Havan..."
+                    defaultValue={catModal.data?.categoryName || ''}
+                    required
+                  />
+                </div>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '1rem' }}>
+              <div className="modal-footer">
                 <button
                   type="button"
                   className="btn btn-outline"

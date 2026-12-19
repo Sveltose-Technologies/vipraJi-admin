@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useCallback } from "react";
+import React, { useState, useMemo, useCallback, useEffect } from "react";
+import { useLocation } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getAllUsers, updateUserStatus } from "../api/auth";
 import toast from "react-hot-toast";
@@ -13,7 +14,12 @@ import {
   MdCancel,
 } from "react-icons/md";
 
-const ManageUsers = () => {
+const ManageUsers = ({ forcedTab }) => {
+  const location = useLocation();
+  const resolvedTab =
+    forcedTab ||
+    (location.pathname === "/viprasaarthi-team" ? "team" : "users");
+  const isRouteLocked = Boolean(forcedTab) || location.pathname === "/viprasaarthi-team" || location.pathname === "/manage-users";
   const queryClient = useQueryClient();
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ["users"],
@@ -81,9 +87,15 @@ const ManageUsers = () => {
     );
   };
 
-  const [activeTab, setActiveTab] = useState("users"); // "users" | "team"
+  const [activeTab, setActiveTab] = useState(resolvedTab); // "users" | "team"
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+
+  useEffect(() => {
+    setActiveTab(resolvedTab);
+    setStatusFilter("all");
+    setSearchQuery("");
+  }, [resolvedTab]);
 
   const users = useMemo(
     () => data?.data || data?.auths || data?.users || (Array.isArray(data) ? data : []),
@@ -187,7 +199,7 @@ const ManageUsers = () => {
       <div className="ecom-container">
         {/* RIGHT MAIN: LIST VIEW & SEARCH */}
         <main className="ecom-main">
-          {/* Tabs: Users | Viprasaarthi Team */}
+          {!isRouteLocked && (
           <div
             style={{
               display: "flex",
@@ -249,6 +261,7 @@ const ManageUsers = () => {
               Viprasaarthi Team ({teamAdmins.length})
             </button>
           </div>
+          )}
 
           {/* Compact Stat Pills + Filter Toolbar (Pooja Library style) */}
           <div className="compact-controls-bar">

@@ -1591,7 +1591,8 @@ const ManagePoojaSubCategory = ({ embedded = false, onBack }) => {
               </button>
             </div>
 
-            <form className="modal-body" onSubmit={handleSave}>
+            <form onSubmit={handleSave}>
+              <div className="modal-body">
               {/* Category Selection */}
               <div className="input-group">
                 <label className="input-label">
@@ -1728,8 +1729,9 @@ const ManagePoojaSubCategory = ({ embedded = false, onBack }) => {
                   Active Sub Category
                 </label>
               </div>
+              </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.75rem' }}>
+              <div className="modal-footer">
                 <button
                   type="button"
                   className="btn btn-outline"

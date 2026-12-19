@@ -3,6 +3,7 @@ import React, { createContext, useContext, useState, useEffect, useMemo, useCall
 export const APP_SECTIONS = [
   { key: 'dashboard', label: 'Dashboard', group: 'Main', routes: ['/dashboard', '/'] },
   { key: 'users', label: 'Manage Users', group: 'Main', routes: ['/manage-users'] },
+  { key: 'viprasaarthi_team', label: 'Viprasaarthi Team', group: 'Main', routes: ['/viprasaarthi-team'] },
   { key: 'notifications', label: 'Notifications', group: 'Main', routes: ['/manage-notifications'] },
   { key: 'welcome_screen', label: 'Welcome Screen', group: 'Pooja & Content', routes: ['/manage-welcome-screen'] },
   { key: 'spiritual_cards', label: 'Spiritual Cards', group: 'Pooja & Content', routes: ['/manage-spiritual-cards'] },
